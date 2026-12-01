@@ -41,9 +41,9 @@ export function cityPlan(S) {
   const out = [];
   out.push({ k: 'hq', h: 62, col: okHex(s.company.color) ? s.company.color : null, lab: s.company.name });
   out.push({ k: 'app', h: 74 + Math.min(6, feats) * 6, build: !launched });
-  if (devN) out.push({ k: 'dev', h: 52 + Math.min(3, devN) * 8 });
+  out.push({ k: 'dev', h: 46 + Math.min(3, devN) * 8 }); // розробка й маркетинг є завжди: з них засновник керує продуктом і рекламою
   if (S.hasFlag?.('infra') || S.activeUsers() > 2000) out.push({ k: 'srv', h: 56 });
-  if (ads > 0 || mktN) out.push({ k: 'mkt', h: 54 + Math.min(3, mktN) * 6 });
+  out.push({ k: 'mkt', h: 48 + Math.min(3, mktN + (ads > 0 ? 1 : 0)) * 6 });
   if (cnt('support')) out.push({ k: 'sup', h: 44 });
   return out;
 }
@@ -55,7 +55,7 @@ export function cityMarkup(S) {
   const plan = cityPlan(S), people = 1 + S.s.team.filter(m => !m.leaving).length;
   const lab = `Місто компанії «${S.s.company.name}»: ${plan.map(p => SPOT[p.k].n.toLowerCase()).join(', ')}. У команді ${people} ${plural(people, 'людина', 'людини', 'людей')}.`;
   return `<canvas class="lv-scene lv-city" width="${W}" height="${H}" role="img" aria-label="${esc(lab)}" data-people="${people}" data-b="${plan.map(p => p.k).join(',')}"></canvas>
-    <ul class="sr-only" aria-label="Будівлі компанії">${plan.map(p => `<li><button type="button" data-act="go" data-to="${SPOT[p.k].go}">${esc(SPOT[p.k].n)}</button></li>`).join('')}</ul>`;
+    <ul class="sr-only" aria-label="Будівлі компанії">${plan.map(p => `<li><button type="button" data-act="bp" data-k="${p.k}">${esc(SPOT[p.k].n)}</button></li>`).join('')}</ul>`;
 }
 
 // підключає canvas до стану й запускає (або одноразово малює) сцену
@@ -70,7 +70,7 @@ export function paintCity(root, S, L) {
     C.cv = cv; C.hov = null; C.tip = null;
     const stage = cv.parentElement; let tip = stage.querySelector('.lv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'lv-tip'; tip.hidden = true; stage.appendChild(tip); } C.tipEl = tip;
     cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
-    cv.addEventListener('click', () => { if (C.hov) cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: SPOT[C.hov].go })); });
+    cv.addEventListener('click', () => { if (C.hov) cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov })); });
     if (C.reduce) C.hour = C.target; // без плавної зміни дня й ночі
   }
   if (C.reduce) { C.hour = C.target; draw(); return; }

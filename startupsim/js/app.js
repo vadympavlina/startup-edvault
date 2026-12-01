@@ -34,7 +34,7 @@ import './ex10.js';
 
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
-const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs };
+const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; render(); }, bpClose: () => { LV().panel = ''; render(); } };
 const INS = { ...coreIns, ...marketIns, ...moneyIns, ...peopleIns };
 // чотири вкладки й пошта; розділи всередині вкладки — другим рядком
 const TABS = [
@@ -301,7 +301,8 @@ function timeControls() {
   const b = (on, act, ic, label, extra = '') => `<button class="btn sp ${on ? 'on' : ''}" data-act="${act}" ${extra} ${over ? 'disabled' : ''}>${icon(ic, 16)}<span>${label}</span></button>`;
   return `<div class="speed" role="group" aria-label="Керування часом">${b(L.kind === 'play', 'liveToggle', run ? 'pause' : 'play', run ? 'Пауза' : 'Грати', `aria-pressed="${run}"`)}${b(L.kind === 'day', 'liveFf', 'next', 'День', 'data-n="day"')}<button class="btn sp end-week ${S.s.flags.weekDone ? '' : 'pulse'} ${L.kind === 'week' ? 'on' : ''}" data-act="endWeek" title="Перемотати до кінця тижня: гра порахує клієнтів і гроші й покаже підсумок" ${over ? 'disabled' : ''}>${icon('fast', 16)}<span>Тиждень</span></button>${b(L.kind === 'month', 'liveFf', 'skip', 'Місяць', 'data-n="month"')}</div>`;
 }
-document.addEventListener('city-go', e => { if (S && e.detail) C.go(e.detail); });
+document.addEventListener('city-go', e => { if (S && e.detail) { LV().panel = e.detail; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S && ui.live?.panel && !document.querySelector('.md-back')) { ui.live.panel = ''; render(); } });
 const lvPaint = () => { const root = document.querySelector('.lv'); if (root && S) paintLive(root, S, LV()); };
 function lvReset() { clearInterval(lvTimer); lvTimer = null; lvBusy = false; }
 function lvStop(note = '', go = '') { clearInterval(lvTimer); lvTimer = null; const L = LV(); L.run = 'pause'; L.kind = ''; L.left = 0; L.note = note; L.noteGo = go; lvPaint(); topbar(); }

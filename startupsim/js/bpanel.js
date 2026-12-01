@@ -1,0 +1,78 @@
+// Симулятор стартапу · панель будівлі в «Місті компанії»: керування з картинки. Нових правил тут немає:
+// кожна кнопка викликає ту саму дію, що й відповідний розділ (години, ціна, бюджети, черга функцій, листи).
+import { esc } from './ui.js';
+import { icon } from './icons.js';
+import { money, num, pct, HOURS } from './sim.js';
+import { CHANNELS } from './data.js';
+
+export const BP = {
+  hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
+  app: { n: 'Застосунок', c: '#3d5afe', d: 'Продукт: ціна, модель заробітку, запуск і якість.', go: 'pricing', goT: 'До цін' },
+  dev: { n: 'Розробка', c: '#6a5acd', d: 'Черга функцій: що будує команда зараз.', go: 'product', goT: 'До продукту' },
+  srv: { n: 'Сервери', c: '#2f8f83', d: 'Інфраструктура: витримує чи ні велику кількість клієнтів.', go: 'product', goT: 'До продукту' },
+  mkt: { n: 'Маркетинг', c: '#e8833a', d: 'Скільки грошей і сил ідуть на привернення клієнтів.', go: 'marketing', goT: 'До реклами' },
+  sup: { n: 'Підтримка', c: '#1f9d6a', d: 'Люди, що відповідають клієнтам і тримають їх задоволеними.', go: 'team', goT: 'До команди' },
+};
+const HR = [['product', 'Продукт', 'code'], ['customers', 'Клієнти', 'users'], ['content', 'Соцмережі', 'heart'], ['sales', 'Продажі', 'phone'], ['invest', 'Інвестори', 'handshake'], ['freelance', 'Підробіток', 'laptop'], ['rest', 'Відпочинок', 'sun']];
+const tile = (l, v, cls = '') => `<div class="cb-t"><small>${esc(l)}</small><b class="${cls}">${v}</b></div>`;
+const sec = t => `<h3 class="cb-s">${esc(t)}</h3>`;
+const info = t => `<p class="cb-i">${icon('info', 15)}<span>${t}</span></p>`;
+const out = (id, t) => `<output data-out="${id}">${t}</output>`;
+
+function hq(S) {
+  const s = S.s, used = S.totalHours() + (s.mkt.events || 0), over = used > HOURS, pend = s.inbox.filter(m => m.choices && m.chosen == null);
+  const letters = pend.map(m => `<div class="cb-l"><b>${icon('mail', 15)} ${esc(m.title)}</b><p>${esc(String(m.body || '').slice(0, 220))}</p>${m.choices.map((c, i) => `<button class="btn sm ${i === 0 ? 'primary' : ''}" data-act="choose" data-id="${esc(m.id)}" data-i="${i}">${esc(c)}</button>`).join('')}</div>`).join('');
+  const rows = HR.map(([k, t, ic]) => { const v = s.hours[k] || 0; return `<div class="cb-h"><span>${icon(ic, 15)} ${t}</span><span class="hr-pm"><button class="ib" data-act="hrs" data-k="${k}" data-d="-1" aria-label="${t}: менше" ${v <= 0 ? 'disabled' : ''}>${icon('minus', 16)}</button><output>${v} год</output><button class="ib" data-act="hrs" data-k="${k}" data-d="1" aria-label="${t}: більше" ${v >= 40 ? 'disabled' : ''}>${icon('plus', 16)}</button></span></div>`; }).join('');
+  const segs = S.segIds.map(k => `<button class="cb-sg ${s.target === k ? 'on' : ''}" data-act="target" data-k="${k}" aria-pressed="${s.target === k}"><b>${esc(S.seg(k).short)}</b><small>${S.seg(k).b2b ? 'організації' : 'люди'}</small></button>`).join('');
+  return `<div class="cb-ts">${tile('Години', `${used} з ${HOURS}`, over ? 'bad' : '')}${tile('Сили', Math.round(s.founder.energy) + '%', s.founder.energy < 35 ? 'bad' : 'good')}${tile('Листи', pend.length, pend.length ? 'bad' : '')}</div>
+  ${letters ? sec('Листи, що чекають рішення') + letters : ''}
+  ${sec('Ваш тиждень')}${rows}${over ? info('Годин більше, ніж у тижні: сили падатимуть.') : ''}<button class="btn sm" data-act="autoHours">${icon('bolt', 14)} Підібрати за мене</button>
+  ${S.segIds.length > 1 ? sec('Головні клієнти') + `<div class="cb-sgs">${segs}</div>` : ''}`;
+}
+function app(S) {
+  const s = S.s, p = s.product, ms = S.I.models.filter(m => m !== 'b2b'), k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
+  const free = s.model === 'free' && !G.b2b;
+  return `<div class="cb-ts">${tile('Якість', Math.round(p.quality) + '%')}${tile('Функцій', p.built.length, 'good')}${tile('NPS', S.nps(k), S.nps(k) < 0 ? 'bad' : '')}</div>
+  ${!p.launched ? `<div class="cb-l"><b>${icon('rocket', 15)} Продукт ще не запущено</b><p>${S.canLaunch() ? 'Можна запускатися: клієнти вже зможуть користуватись.' : 'Спершу побудуйте хоча б одну функцію в «Розробці».'}</p><button class="btn sm primary" data-act="launch" ${S.canLaunch() ? '' : 'disabled'}>${icon('rocket', 14)} Запустити продукт</button></div>` : ''}
+  ${sec('Ціна для «' + G.short + '»')}<div class="cb-sl"><input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" ${free ? 'disabled' : ''} aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
+  <p class="cb-i">${icon('info', 15)}<span>Привабливість ціни: ${out('pf-' + k, pct(S.priceF(k)))}. Дорожче дає більше з клієнта, але менше клієнтів.</span></p>
+  ${ms.length > 1 && !G.b2b ? sec('Як заробляєте') + `<div class="cb-sgs">${ms.map(m => `<button class="cb-sg ${s.model === m ? 'on' : ''}" data-act="model" data-k="${m}" aria-pressed="${s.model === m}"><b>${esc(S.model(m).t)}</b></button>`).join('')}</div>` : ''}`;
+}
+function dev(S) {
+  const p = S.s.product, team = S.s.team.filter(m => !m.leaving && (m.role === 'dev' || m.role === 'design'));
+  const row = (id, where) => { const f = S.feature(id); if (!f) return ''; const pr = Math.min(1, (p.progress[id] || 0) / Math.max(1, f.cost));
+    return `<div class="cb-f"><div><b>${esc(f.t)}</b>${where === 'q' ? `<div class="cb-bar"><i style="width:${Math.round(pr * 100)}%"></i></div><small>${Math.round(pr * 100)}%</small>` : `<small>${esc(f.desc || '')}</small>`}</div>${where === 'q' ? `<span class="cb-a"><button class="ib" data-act="qUp" data-id="${esc(id)}" aria-label="Вище">${icon('up', 15)}</button><button class="ib" data-act="qDown" data-id="${esc(id)}" aria-label="Нижче">${icon('down', 15)}</button>${id === '_custom' ? '' : `<button class="ib" data-act="unqueue" data-id="${esc(id)}" aria-label="Прибрати">${icon('x', 15)}</button>`}</span>` : `<button class="btn sm" data-act="queue" data-id="${esc(id)}">${icon('plus', 13)} У роботу</button>`}</div>`; };
+  const backlog = Object.keys(S.I.features).filter(id => !S.has(id) && !p.queue.includes(id)).slice(0, 5);
+  return `<div class="cb-ts">${tile('Людей', team.length + 1)}${tile('У черзі', p.queue.length)}${tile('Помилок', Math.round(p.bugs), p.bugs > 40 ? 'bad' : '')}</div>
+  ${sec('Зараз у роботі')}${p.queue.length ? p.queue.map(id => row(id, 'q')).join('') : info('Черга порожня. Додайте функцію нижче.')}
+  ${backlog.length ? sec('Можна додати') + backlog.map(id => row(id, 'b')).join('') : ''}
+  ${!team.length ? info('Поки ви робите все самі. Розробника можна найняти в розділі «Команда».') : ''}`;
+}
+function mkt(S) {
+  const m = S.s.mkt, total = (m.ads || 0) + (m.bloggers || 0) * (CHANNELS.bloggers.post || 0);
+  const sl = (k, t, min, max, step, v, fmt, ic) => `<div class="cb-sl2"><label>${icon(ic, 15)} ${esc(t)}${out('b-' + k, fmt(v))}</label><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-in="budget" data-k="${k}" aria-label="${esc(t)}"></div>`;
+  return `<div class="cb-ts">${tile('Реклама', money(m.ads || 0))}${tile('Блогерів', m.bloggers || 0)}${tile('Клієнт коштує', Number.isFinite(S.cac()) && S.cac() ? money(S.cac()) : '—')}</div>
+  ${sec('Канали')}${sl('ads', CHANNELS.ads.t, 0, 100000, 2000, m.ads || 0, v => money(v) + '/тиж', 'target')}${sl('events', CHANNELS.events.t, 0, 20, 2, m.events || 0, v => v + ' год/тиж', 'users')}${sl('referral', CHANNELS.referral.t, 0, Math.max(100, Math.round(S.s.price[S.s.target] * 1.5 / 10) * 10), 10, m.referral || 0, v => (v ? money(v) : 'вимкнено'), 'gift')}
+  <div class="cb-h"><span>${icon('mic', 15)} Блогери, допис ${money(CHANNELS.bloggers.post)}</span><span class="hr-pm"><button class="ib" data-act="blog" data-d="-1" aria-label="Менше">${icon('minus', 16)}</button><output>${m.bloggers || 0}</output><button class="ib" data-act="blog" data-d="1" aria-label="Більше">${icon('plus', 16)}</button></span></div>
+  ${info('Рекламу варто підкріпити продуктом: без запуску гроші йдуть даремно. Витрати цього тижня: ' + money(total) + '.')}`;
+}
+function sup(S) {
+  const team = S.s.team.filter(m => !m.leaving && m.role === 'support'), u = S.activeUsers(), c = S.caps();
+  return `<div class="cb-ts">${tile('Людей', team.length)}${tile('Клієнтів', num(u))}${tile('Вплив', '+' + Math.round(S.supportBoost() * 100) + '%', 'good')}</div>
+  ${info(team.length ? 'Підтримка знижує відтік: люди менше йдуть, коли їм швидко допомагають.' : 'Поки нікого немає. Коли клієнтів побільшає, найміть людину в підтримку: у розділі «Команда».')}${c ? '' : ''}`;
+}
+function srv(S) {
+  const infra = S.hasFlag('infra'), u = S.activeUsers(), lim = infra ? 90000 : 9000, load = Math.min(100, Math.round(u / lim * 100));
+  return `<div class="cb-ts">${tile('Клієнтів', num(u))}${tile('Хмара', infra ? 'масштаб' : 'базова', infra ? 'good' : '')}${tile('Навантаж.', load + '%', load > 70 ? 'bad' : '')}</div>
+  <div class="cb-bar big"><i style="width:${load}%;${load > 70 ? 'background:#d64545' : ''}"></i></div>
+  ${infra ? info('Масштабування серверів уже зроблено: сервіс витримає наплив.') : info('Коли клієнтів стане багато, базові сервери можуть не впоратись. Функція «Масштабування серверів» у розробці це виправить.')}`;
+}
+const BODY = { hq, app, dev, srv, mkt, sup };
+
+export function buildingPanel(S, key) {
+  const b = BP[key]; if (!b) return '';
+  return `<aside class="lv-side cb" aria-label="${esc(b.n)}" style="--bc:${b.c}">
+    <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(b.d)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
+    <div class="cb-b">${BODY[key](S)}</div>
+    <button class="btn sm" data-act="go" data-to="${b.go}">${esc(b.goT)}</button></aside>`;
+}

@@ -4,11 +4,12 @@ import { esc } from './ui.js';
 import { icon } from './icons.js';
 import { money, num, sum } from './sim.js';
 import { cityMarkup, paintCity } from './city.js';
+import { buildingPanel } from './bpanel.js';
 
 export const TICKS = 14;   // півдня на тиждень: ранок і вечір кожного з семи днів
 const DAYS = ['Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота', 'Неділя'];
 
-export const liveState = ui => (ui.live ||= { run: 'pause', kind: '', tick: 0, left: 0, reps: [], note: '', noteGo: '', lowAt: -99, tiredAt: -99 });
+export const liveState = ui => (ui.live ||= { run: 'pause', kind: '', panel: '', tick: 0, left: 0, reps: [], note: '', noteGo: '', lowAt: -99, tiredAt: -99 });
 export const dayName = tick => DAYS[Math.min(6, Math.floor(tick / 2))];
 export const clockText = tick => (tick % 2 ? '18:00' : '09:00');
 export const isNight = tick => tick % 2 === 1;
@@ -39,7 +40,7 @@ export function liveHome(S, ui) {
   return `<section class="lv" aria-label="Живий офіс компанії">
     <div class="lv-warn" role="note">${icon('alert', 20)}<span><b>Перемотування зупиниться саме,</b> якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили.</span></div>
     <div class="lv-grid"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off"><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div></div>
-      <aside class="lv-side"><h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside></div>
+      ${L.panel ? buildingPanel(S, L.panel) : `<aside class="lv-side"><h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
     <div id="lv-note" role="status" aria-live="polite"></div>
     <div class="kpis"><div class="kpi"><span class="kpi-l">Гроші</span><b>${money(s.cash)}</b><small>${last && prev ? (net >= 0 ? '+' : '−') + money(Math.abs(Math.round(net / 7))).replace(' ₴', '') + ' ₴ за день' : 'на рахунку зараз'}</small></div>
       <div class="kpi"><span class="kpi-l">Клієнти</span><b>${num(S.activeUsers())}</b><small>платять: ${num(S.paidUsers())}</small></div>

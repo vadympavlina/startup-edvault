@@ -71,15 +71,33 @@ await step('лист, що чекає рішення, зупиняє перем�
   assert.ok(await p.locator('#lv-note [data-act="go"]').count() >= 1, 'є кнопка до пошти');
 });
 
-await step('місто показує команду: нова людина дає будівлю розробки, клік веде в розділ', async () => {
-  const before = await p.locator('canvas.lv-city').getAttribute('data-b');
-  assert.doesNotMatch(before, /dev/);
+await step('місто завжди має розробку й маркетинг, щоб ними керувати', async () => {
   await p.evaluate(() => { const S = window.Startup.sim; S.s.team.push({ id: 'm9', name: 'Оксана Бойко', role: 'dev', skill: 3, salary: 40000, morale: 80, joined: 0, fem: true }); window.Startup.C.render(); });
-  assert.match(await p.locator('canvas.lv-city').getAttribute('data-b'), /dev/);
+  assert.match(await p.locator('canvas.lv-city').getAttribute('data-b'), /dev.*mkt/);
   assert.match(await p.locator('canvas.lv-city').getAttribute('aria-label'), /розробка/);
-  assert.equal(await p.locator('.lv .sr-only button[data-to="team"]').count() >= 1, true, 'є доступна кнопка до розділу «Команда»');
-  await p.locator('.lv .sr-only button[data-to="team"]').first().evaluate(b => b.click());
-  await p.waitForSelector('.view-team, #main [data-view="team"], #main h1:has-text("Команда")', { timeout: 5000 }).catch(() => {});
+  assert.equal(await p.locator('.lv .sr-only button[data-k="dev"]').count(), 1, 'є доступна кнопка до будівлі «Розробка»');
+});
+
+await step('панелі будівель: ті самі дії, що в розділах (години, бюджет, ціна, черга функцій, закриття)', async () => {
+  const open = async k => { await p.locator(`.lv .sr-only button[data-k="${k}"]`).first().evaluate(b => b.click()); await p.waitForSelector('.lv .cb'); };
+  await open('hq');
+  const h0 = await p.evaluate(() => window.Startup.sim.s.hours.content);
+  await p.click('.cb [data-act="hrs"][data-k="content"][data-d="1"]');
+  assert.equal(await p.evaluate(() => window.Startup.sim.s.hours.content), (Math.round(h0 / 5) + 1) * 5, 'години змінились як у розділі «Головна»');
+  await open('mkt');
+  await p.locator('.cb [data-in="budget"][data-k="ads"]').fill('20000');
+  assert.equal(await p.evaluate(() => window.Startup.sim.s.mkt.ads), 20000, 'бюджет реклами');
+  assert.match(await p.locator('.cb [data-out="b-ads"]').innerText(), /20/);
+  await open('app');
+  await p.locator('.cb [data-in="price"]').first().fill('150');
+  assert.equal(await p.evaluate(() => Object.values(window.Startup.sim.s.price).includes(150)), true, 'ціна');
+  await open('dev');
+  const q0 = await p.evaluate(() => window.Startup.sim.s.product.queue.length);
+  if (await p.locator('.cb [data-act="queue"]').count()) { await p.locator('.cb [data-act="queue"]').first().click(); assert.equal(await p.evaluate(() => window.Startup.sim.s.product.queue.length), q0 + 1, 'функція додалась у чергу'); }
+  await p.click('.cb [data-act="bpClose"]');
+  assert.equal(await p.locator('.lv .cb').count(), 0, 'панель закривається');
+  await open('hq'); await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.lv .cb').count(), 0, 'Esc закриває панель');
 });
 
 assert.deepEqual(errors, [], 'помилки консолі: ' + errors.join('; '));
