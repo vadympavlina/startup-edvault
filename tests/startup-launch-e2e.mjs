@@ -38,8 +38,13 @@ await step('після 10 етапів з’являється «Запусти�
 });
 
 await step('запуск: тижні стартують, кнопка тижня з’являється, підказка «як працює тиждень»', async () => {
+  assert.equal(await p.locator('[data-launch]').isDisabled(), true, 'без вибору формату запуск закритий');
+  assert.equal(await p.locator('[data-fmt="physical"]').isDisabled(), true, 'фізичний формат поки недоступний');
+  await p.click('[data-fmt="online"]');
+  assert.equal(await p.locator('[data-launch]').isDisabled(), false);
   await p.click('[data-launch]');
   await p.waitForSelector('.md.howto');
+  assert.equal((await S()).flags.format, 'online', 'формат збережено');
   assert.equal((await S()).flags.simStarted, true);
   await p.click('.md.howto [data-md-close]');
   assert.equal(await p.locator('[data-act="endWeek"]').count(), 1);

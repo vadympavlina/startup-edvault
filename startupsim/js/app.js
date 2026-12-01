@@ -402,12 +402,20 @@ function startSim() {
   const miss = info.list.flatMap(st => st.opt.filter(x => !x.ok).map(x => ({ ...x, st: st.t })));
   const rows = miss.map(x => `<li><span><b>${esc(x.t)}</b><small>${esc(x.st)}</small></span><button class="btn sm" data-go="${esc(x.go)}">Зробити зараз</button></li>`).join('');
   modal({ title: 'Запуск симуляції', cls: 'simlaunch', html: `<p>Усі десять етапів пройдено. Після запуску піде час: кожен тиждень гра рахуватиме клієнтів, гроші й події, а ви ухвалюватимете рішення.</p>
+    <h3 class="fmt-h">Який у вас бізнес?</h3><p class="sm muted">Від відповіді залежить, як виглядає й працює симуляція. Оберіть один варіант.</p>
+    <div class="fmt" role="radiogroup" aria-label="Формат бізнесу">
+      <button type="button" class="fmt-o" role="radio" aria-checked="false" data-fmt="online"><span class="fmt-t">${icon('laptop', 20)} Онлайн-бізнес</span><span class="fmt-d">Застосунок, сервіс, підписка. Клієнти приходять через інтернет, ви керуєте продуктом, серверами, рекламою й підтримкою.</span></button>
+      <button type="button" class="fmt-o" role="radio" aria-checked="false" data-fmt="physical" disabled><span class="fmt-t">${icon('building', 20)} Фізичний бізнес <em>Незабаром</em></span><span class="fmt-d">Магазин, кав’ярня, пристрої. Локація, склад, поставки, зміни людей. Ця частина з’явиться наступною.</span></button>
+    </div>
+    ${S.I.kind === 'hardware' ? `<p class="note">${icon('info', 16)} Ваша ідея, схоже, фізична. Поки її симуляція йде в онлайн-форматі, фізичний режим уже готуємо.</p>` : ''}
     ${miss.length ? `<p class="launch-miss"><b>Ще не зроблено (необов’язково):</b> ці справи допоможуть у симуляції, їх можна зробити й потім.</p><ul class="miss-list">${rows}</ul>` : `<p class="note ok">${icon('check', 16)} Ви зробили навіть усі додаткові справи. Чудово!</p>`}
-    <div class="row gap wrap"><button class="btn primary" data-launch>${icon('rocket', 16)} Запустити симуляцію</button><button class="btn" data-md-close>Ще підготуюсь</button></div>`,
+    <div class="row gap wrap"><button class="btn primary" data-launch disabled>${icon('rocket', 16)} Запустити симуляцію</button><button class="btn" data-md-close>Ще підготуюсь</button></div>`,
     onOpen: api => api.el.addEventListener('click', e => {
       const g = e.target.closest('[data-go]'); if (g) { api.close(); C.go(g.dataset.go); return; }
-      if (!e.target.closest('[data-launch]')) return;
-      api.close(); S.s.flags.simStarted = true; S.s.flags.weekDone = false;
+      const f = e.target.closest('[data-fmt]');
+      if (f && !f.disabled) { api.el.querySelectorAll('[data-fmt]').forEach(x => { x.setAttribute('aria-checked', String(x === f)); x.classList.toggle('on', x === f); }); api.el.querySelector('[data-launch]').disabled = false; api.el.dataset.pick = f.dataset.fmt; return; }
+      if (!e.target.closest('[data-launch]') || !api.el.dataset.pick) return;
+      const fmt = api.el.dataset.pick; api.close(); S.s.flags.simStarted = true; S.s.flags.weekDone = false; S.s.flags.format = fmt;
       S.mail({ from: 'Наставниця Ірина', kind: 'mentor', title: 'Симуляція почалась!', body: 'Тепер ваш бізнес працює по-справжньому. Запускайте час кнопкою «Грати» або перемотуйте день, тиждень чи місяць. Ухвалюйте рішення в розділах (продукт, реклама, команда) і відповідайте на листи: гра зупиниться, коли знадобиться ваша увага.' });
       save(); ui.view = 'dash'; render();
       modal({ title: 'Як працює тиждень', cls: 'howto', html: `<ol class="howto-list"><li><b>Плануйте.</b> Розподіліть години між продуктом, клієнтами, рекламою й відпочинком (гра запропонує готовий розподіл).</li><li><b>Вирішуйте.</b> Додайте функції в розробку, налаштуйте рекламу, відповідайте на листи.</li><li><b>Запустіть час.</b> Кнопка «Грати» вмикає час, а «День», «Тиждень» і «Місяць» перемотують його. Гра сама зупиниться, коли прийде лист, мало грошей чи сил.</li></ol><p class="sm muted">Не поспішайте: перший тиждень можна витратити на розмови з клієнтами. Кнопки часу угорі справа.</p><div class="row"><button class="btn primary" data-md-close>Починаємо</button></div>` });
