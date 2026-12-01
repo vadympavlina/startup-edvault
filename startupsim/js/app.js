@@ -13,6 +13,8 @@ import { peopleViews, peopleActs, peopleIns } from './v-people.js';
 import { STAGES, stageInfo, viewStage, isOpen, unlock, syncStage, ADVANCED_VIEWS, isSimple, suggestHours, simOn } from './stages.js';
 import { stageBar } from './v-stages.js';
 import { liveState, paintLive, forecast, TICKS, pendingLetters } from './live.js';
+import { newlyDone } from './missions.js';
+import { cityCelebrate } from './city.js';
 import { exViews, exActs, installEx, goalNow, STAGE_T, exOf, exDone, exStars, stars } from './ex-core.js';
 import './ex1.js';
 import './ex-need.js';
@@ -252,6 +254,8 @@ function render() {
   document.body.classList.toggle('simple', isSimple(S));
   const info = syncStage(S), fk = focusKey(document.activeElement);
   setTimeout(() => { if (S) celebrate(info); }, 0);
+  // повідомлення про місію з паузою, щоб не затьмарити повідомлення про саму дію
+  if (simOn(S)) { const nd = newlyDone(S); if (nd.length) { nd.forEach((m, i) => setTimeout(() => toast('Місія виконана: ' + m.t, 'good'), 1700 * (i + 1))); cityCelebrate(); save(); } }
   for (const part of [theme, topbar, () => road(info), () => tabs(info)]) { try { part(); } catch (e) { console.error(e); } }
   const V = VIEWS[ui.view] || VIEWS.dash;
   const hint = VIEW_HINTS[ui.view] && !S.s.dismissed['hint-' + ui.view] ? `<aside class="view-hint" aria-label="Підказка до розділу">${icon('bulb', 18)}<p>${VIEW_HINTS[ui.view]}</p><button class="btn sm ghost" data-act="dismissTip" data-id="hint-${ui.view}">Зрозуміло</button></aside>` : '';

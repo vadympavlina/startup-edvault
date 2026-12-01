@@ -49,6 +49,10 @@ export function cityPlan(S) {
 }
 
 const C = { raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], pend: false };
+export function cityCelebrate() { // конфеті над містом: щойно виконана місія чи готова функція
+  for (let i = 0; i < 60; i++) pt({ type: 'conf', x: 120 + Math.random() * 720, y: -10, vx: (Math.random() - .5) * 60, vy: 60 + Math.random() * 120, g: 40, ttl: 2.4, col: ['#ff8fa3', '#6aa8ff', '#ffd34d', '#2fb97a', '#b79bff'][i % 5] });
+  C.flash = 1;
+}
 const tween = new Map(); // k -> момент появи для анімації зростання
 
 export function cityMarkup(S) {
@@ -192,11 +196,25 @@ function drawP() {
     if (p.type === 'coin') { cx.fillStyle = '#e8c93a'; cx.beginPath(); cx.ellipse(p.x, p.y, 5.5 * (.4 + .6 * Math.abs(Math.cos(p.age * 9))), 5.5, 0, 0, 7); cx.fill(); cx.strokeStyle = '#a98a00'; cx.stroke(); }
     else if (p.type === 'spark') { cx.fillStyle = p.col || '#fff'; cx.beginPath(); cx.arc(p.x, p.y, 2 * a + .5, 0, 7); cx.fill(); }
     else if (p.type === 'dust') { cx.fillStyle = '#d9d2c4'; cx.beginPath(); cx.arc(p.x, p.y, 4 + p.age * 9, 0, 7); cx.fill(); }
+    else if (p.type === 'conf') { cx.fillStyle = p.col; cx.save(); cx.translate(p.x, p.y); cx.rotate(p.age * 9 + p.x); cx.fillRect(-3, -2, 6, 4); cx.restore(); }
     else if (p.type === 'code') { cx.fillStyle = '#fff'; cx.font = 'bold 10px monospace'; cx.textAlign = 'center'; cx.fillText(p.txt, p.x, p.y); }
     cx.globalAlpha = 1;
   });
 }
 
+function warnings(S) {
+  const s = S.s, out = [], rw = S.runwayWeeks();
+  if (S.s.inbox.some(m => m.choices && m.chosen == null && m.until === s.week)) out.push(['Лист чекає рішення', '#d64545']);
+  if (rw !== Infinity && rw < 8) out.push([`Грошей на ${Math.max(0, Math.floor(rw))} тиж.`, '#d64545']);
+  if (s.founder.energy < 35) out.push(['Сили закінчуються', '#e8833a']);
+  if (s.product.launched && s.product.bugs > 40) out.push(['Багато помилок', '#e8833a']);
+  if (C.plan.some(b => b.k === 'srv') && S.activeUsers() / (S.hasFlag?.('infra') ? 90000 : 9000) > .7) out.push(['Сервери перевантажені', '#d64545']);
+  return out;
+}
+function drawWarn(S) {
+  let y = 14; cx.font = '600 12px system-ui, sans-serif'; cx.textAlign = 'left';
+  for (const [t, col] of warnings(S)) { const w = cx.measureText(t).width + 30; cx.fillStyle = '#fff'; rr(14, y, w, 24, 12); cx.fill(); cx.strokeStyle = col; cx.lineWidth = 2; cx.stroke(); cx.lineWidth = 1; cx.fillStyle = col; cx.beginPath(); cx.arc(27, y + 12, 5 + Math.sin(C.t * 5) * .8, 0, 7); cx.fill(); cx.fillStyle = '#1d2330'; cx.fillText(t, 38, y + 16); y += 30; }
+}
 function draw() {
   const cv = C.cv; if (!cv || !cv.isConnected) return;
   cx = cv.getContext('2d'); const nf = nfOf(C.hour), dk = dusk(C.hour), plan = C.plan, S = C.S;
@@ -212,12 +230,14 @@ function draw() {
   items.forEach(it => { if (it.b) { const t0 = tween.get(it.b.k) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else lamp(it.l, nf); });
   drawP(); cx.restore();
   cx.globalCompositeOperation = 'multiply'; cx.fillStyle = mix(mix('#ffffff', '#ffd2ad', dk * .9), '#8d91a3', nf); cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over';
+  if (C.flash > 0) { cx.fillStyle = `rgba(255,255,255,${C.flash * .35})`; cx.fillRect(0, 0, W, H); C.flash = Math.max(0, C.flash - .03); }
   if (nf > .05) {
     cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5); cx.globalCompositeOperation = 'lighter';
     LAMPS.forEach(l => { const [x, y] = px(l[0], l[1]), gr = cx.createRadialGradient(x + 6, y + TH / 2 - 26, 2, x + 6, y + TH / 2 - 10, 64); gr.addColorStop(0, `rgba(255,214,120,${.55 * nf})`); gr.addColorStop(1, 'rgba(255,214,120,0)'); cx.fillStyle = gr; cx.beginPath(); cx.arc(x + 6, y + TH / 2 - 10, 64, 0, 7); cx.fill(); });
     plan.forEach(b => { const [x, y] = px(SPOT[b.k].at[0], SPOT[b.k].at[1]), gr = cx.createRadialGradient(x, y + TH / 2 - b.h * .5, 4, x, y + TH / 2 - b.h * .5, 70); gr.addColorStop(0, `rgba(255,205,110,${.32 * nf})`); gr.addColorStop(1, 'rgba(255,205,110,0)'); cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y + TH / 2 - b.h * .5, 70, 0, 7); cx.fill(); });
     cx.restore(); cx.globalCompositeOperation = 'source-over';
   }
+  drawWarn(S);
 }
 
 const PCOL = ['#3d5afe', '#e8833a', '#1f9d6a', '#c0508f', '#6a5acd', '#2aa3b8'], HR = ['#2b2118', '#5a3a22', '#c9a24a', '#1d2330'];

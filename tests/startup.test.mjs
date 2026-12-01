@@ -524,3 +524,18 @@ test('живий офіс: головна симуляції малюється 
     assert.match(liveScene(S), /data-b="hq,app,dev,mkt,sup"|data-b="hq,app/, `${idea}: будівлі за станом`);
   }
 });
+
+test('місії міста: прогрес без порожніх значень, старі збереження не сипляться повідомленнями, виконане відзначається', async () => {
+  const { MISSIONS, missionState, newlyDone, missionsCard } = await import('../startupsim/js/missions.js');
+  for (const idea of ['homework', 'plant', 'english', 'booking']) {
+    const S = newGame({ idea, seed: 4 });
+    assert.equal(missionState(S).length, MISSIONS.length);
+    assert.doesNotMatch(missionsCard(S), /undefined|NaN|Infinity|\[object/, idea);
+    S.s.product.launched = true; for (let w = 0; w < 8; w++) smartWeek(S);
+    assert.equal(newlyDone(S).length, 0, `${idea}: перший виклик у вже розпочатій грі мовчить`);
+    assert.ok(Object.keys(S.s.flags.missions).length >= 1, idea);
+    S.s.team.push({ id: 't1', name: 'Аня', role: 'dev', skill: 2, salary: 30000, morale: 70, joined: 0 });
+    const nd = newlyDone(S); assert.ok(nd.some(m => m.id === 'team1') || S.s.flags.missions.team1, `${idea}: місія команди`);
+    assert.equal(newlyDone(S).length, 0, 'повторно не відзначається');
+  }
+});

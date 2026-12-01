@@ -1,0 +1,32 @@
+// Симулятор стартапу · місії міста: короткі цілі, що ведуть гравця від першого клієнта до стабільного бізнесу.
+// Нічого не змінюють у розрахунках: лише показують прогрес і відзначають виконане (flags.missions).
+import { esc } from './ui.js';
+import { icon } from './icons.js';
+
+// [id, назва, пояснення, прогрес: S => [поточне, ціль]]
+export const MISSIONS = [
+  ['launch', 'Запустіть продукт', 'Побудуйте першу функцію й натисніть «Запустити» в застосунку.', S => [S.s.product.launched ? 1 : 0, 1]],
+  ['users10', 'Перші 10 клієнтів', 'Приведіть перших людей: реклама, соцмережі, розмови з клієнтами.', S => [S.activeUsers(), 10]],
+  ['paid1', 'Перший платний клієнт', 'Хтось має заплатити вам реальні гроші.', S => [S.paidUsers(), 1]],
+  ['feat3', 'Три функції в продукті', 'У розробці додайте функції в чергу й дочекайтесь готовності.', S => [S.s.product.built.length, 3]],
+  ['ads', 'Запустіть рекламу', 'У маркетингу задайте бюджет реклами чи найміть блогера.', S => [((S.s.mkt.ads || 0) + (S.s.mkt.bloggers || 0)) > 0 ? 1 : 0, 1]],
+  ['team1', 'Перша людина в команді', 'Найміть помічника в розділі «Команда».', S => [S.s.team.filter(m => !m.leaving).length, 1]],
+  ['users100', '100 клієнтів', 'Продовжуйте розвивати продукт і рекламу.', S => [S.activeUsers(), 100]],
+  ['profit', 'Прибутковий тиждень', 'Виручка за тиждень має перевищити витрати.', S => { const h = S.s.history.at(-1); return [h && h.rev > h.cost ? 1 : 0, 1]; }],
+  ['nps30', 'Клієнти вас люблять', 'NPS від 30: якісний продукт і добра підтримка.', S => [Math.max(0, S.nps()), 30]],
+  ['runway16', 'Запас на чотири місяці', 'Грошей має вистачати хоча б на 16 тижнів.', S => { const r = S.runwayWeeks(); return [r === Infinity ? 16 : Math.min(16, Math.max(0, Math.floor(r))), 16]; }],
+  ['users1000', '1000 клієнтів', 'Справжній масштаб: час міняти сервери й команду.', S => [S.activeUsers(), 1000]],
+];
+const was = (S, id) => !!S.s.flags.missions?.[id]; // читання не створює стан: інакше перший показ карточки стирав би «мовчання» для старих збережень
+export const missionState = S => MISSIONS.map(([id, t, d, f]) => { const [c, g] = f(S); return { id, t, d, c: Math.min(c, g), g, ok: c >= g, was: was(S, id) }; });
+// відмічає щойно виконані й повертає їх (викликається поза розміткою)
+export function newlyDone(S) {
+  const first = !S.s.flags.missions, out = [], d = (S.s.flags.missions ||= {});
+  for (const m of missionState(S)) if (m.ok && !m.was) { d[m.id] = S.s.week + 1; if (!first) out.push(m); } // у старих збереженнях уже виконане позначаємо мовчки
+  return out;
+}
+export function missionsCard(S) {
+  const all = missionState(S), open = all.filter(m => !m.was && !m.ok).slice(0, 3), n = all.filter(m => m.was || m.ok).length;
+  const row = m => `<li class="ms"><span class="ms-t"><b>${esc(m.t)}</b><small>${esc(m.d)}</small></span><span class="ms-b" role="meter" aria-valuemin="0" aria-valuemax="${m.g}" aria-valuenow="${m.c}" aria-label="${esc(m.t)}"><i style="width:${Math.round(m.c / m.g * 100)}%"></i></span><small class="ms-n">${m.g > 1 ? `${Math.round(m.c)} з ${m.g}` : m.c ? 'готово' : 'не зроблено'}</small></li>`;
+  return `<section class="lv-ms" aria-label="Місії"><h2>${icon('flag', 16)} Місії <span>${n} з ${all.length}</span></h2>${open.length ? `<ul>${open.map(row).join('')}</ul>` : `<p class="ms-all">${icon('award', 18)} Усі місії виконано. Ви збудували справжній бізнес.</p>`}</section>`;
+}

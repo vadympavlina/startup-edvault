@@ -100,6 +100,16 @@ await step('панелі будівель: ті самі дії, що в роз�
   assert.equal(await p.locator('.lv .cb').count(), 0, 'Esc закриває панель');
 });
 
+await step('місії: картка з прогресом, виконана місія відзначається й дає повідомлення', async () => {
+  assert.ok(await p.locator('.lv-ms .ms').count() >= 1 && await p.locator('.lv-ms .ms').count() <= 3, 'до трьох відкритих місій');
+  assert.ok(await p.locator('.lv-ms .ms-b[role="meter"]').count() >= 1, 'є смужки прогресу');
+  const before = await p.evaluate(() => JSON.stringify(window.Startup.sim.s.flags.missions || {}));
+  await p.evaluate(() => { const S = window.Startup.sim; S.s.product.built = Object.keys(S.I.features).slice(0, 3); window.Startup.C.render(); });
+  assert.equal(await p.evaluate(() => !!window.Startup.sim.s.flags.missions.feat3), true, 'місію «Три функції в продукті» відзначено');
+  await p.waitForSelector('.toast:has-text("Місія виконана")', { timeout: 6000 });
+  assert.notEqual(before, await p.evaluate(() => JSON.stringify(window.Startup.sim.s.flags.missions)), 'стан місій змінився');
+});
+
 assert.deepEqual(errors, [], 'помилки консолі: ' + errors.join('; '));
 await browser.close(); server.close();
 console.log('готово');
