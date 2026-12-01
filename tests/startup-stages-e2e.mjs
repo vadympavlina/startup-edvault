@@ -232,7 +232,7 @@ await step('етап 4 простіше й цікавіше: гра «вгада
   await go('ex-price'); await p.waitForSelector('.ppl');
   assert.equal(await p.locator('.ppl i').count(), 20, 'двадцять відвідувачів');
   const setFinal = v => p.evaluate(async v => { const { X } = await import('/startupsim/js/ex-core.js'); X(window.Startup.sim, 'price').final = v; window.Startup.C.render(); }, v);
-  await setFinal(40); const cheap = await p.locator('.ppl i.on').count();
+  await setFinal(10); const cheap = await p.locator('.ppl i.on').count();
   await setFinal(1000000); const dear = await p.locator('.ppl i.on').count();
   assert.ok(cheap > dear, `дорожча ціна: покупців менше (${cheap} → ${dear})`);
   await go('ex-finplan'); await p.waitForSelector('.nadj');

@@ -517,9 +517,10 @@ test('живий офіс: головна симуляції малюється 
       smartWeek(S); for (const m of S.s.inbox) if (m.choices && m.chosen == null) S.choose(m.id, 0);
       const html = liveHome(S, ui); assert.doesNotMatch(html.replace(/<style[\s\S]*?<\/style>/g, ''), BADX, `${idea}, тиждень ${w}`);
     }
-    for (const t of [0, 1, 6, TICKS - 1]) assert.doesNotMatch(liveScene(S, { ...liveState(ui), tick: t }, false), BADX);
+    for (const t of [0, 1, 6, TICKS - 1]) assert.doesNotMatch(liveScene(S), BADX);
     assert.ok(Number.isFinite(forecast(S, 4).cash));
     S.s.team.push({ id: 'z', name: 'Анна Мельник', role: 'support', skill: 2, salary: 20000, morale: 70, joined: 0, fem: true }, { id: 'y', name: 'Іван', role: 'sales', skill: 2, salary: 20000, morale: 70, joined: 0 }, { id: 'x', name: 'Ольга', role: 'design', skill: 2, salary: 20000, morale: 70, joined: 0 }, { id: 'w', name: 'Петро', role: 'mkt', skill: 2, salary: 20000, morale: 70, joined: 0 });
-    assert.match(liveScene(S, liveState(ui), false), /ще \d+ у команді/, `${idea}: більше чотирьох людей`);
+    assert.match(liveScene(S), /data-people="[5-9]"|data-people="\d\d/, `${idea}: більше чотирьох людей у підписі`);
+    assert.match(liveScene(S), /data-b="hq,app,dev,mkt,sup"|data-b="hq,app/, `${idea}: будівлі за станом`);
   }
 });

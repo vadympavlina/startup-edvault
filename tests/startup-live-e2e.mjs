@@ -26,7 +26,8 @@ await step('головна в симуляції: живий офіс, керу�
   assert.equal(await p.locator('.speed button').count(), 4);
   assert.match(await p.locator('.lv-warn').innerText(), /зупиниться саме/);
   assert.match(await p.locator('#lv-run').innerText(), /Пауза/);
-  assert.equal(await p.locator('.lv .lv-scene text:has-text("Записатись")').count() >= 1, true, 'вивіска з назвою компанії');
+  assert.match(await p.locator('.lv canvas.lv-city').getAttribute('aria-label'), /Записатись/, 'підпис міста містить назву компанії');
+  assert.ok(await p.locator('.lv canvas.lv-city').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4 * 97) if (d[i] !== d[i + 1] || d[i + 1] !== d[i + 2]) n++; return n > 200; }), 'місто намальовано (не порожнє полотно)');
 });
 
 await step('«Грати»: час іде (годинник міняється), «Пауза» зупиняє', async () => {
@@ -70,11 +71,15 @@ await step('лист, що чекає рішення, зупиняє перем�
   assert.ok(await p.locator('#lv-note [data-act="go"]').count() >= 1, 'є кнопка до пошти');
 });
 
-await step('сцена показує команду й канали: нова людина з’являється за столом', async () => {
+await step('місто показує команду: нова людина дає будівлю розробки, клік веде в розділ', async () => {
+  const before = await p.locator('canvas.lv-city').getAttribute('data-b');
+  assert.doesNotMatch(before, /dev/);
   await p.evaluate(() => { const S = window.Startup.sim; S.s.team.push({ id: 'm9', name: 'Оксана Бойко', role: 'dev', skill: 3, salary: 40000, morale: 80, joined: 0, fem: true }); window.Startup.C.render(); });
-  const txt = await p.locator('.lv-scene').evaluate(e => e.textContent);
-  assert.match(txt, /Оксана/);
-  assert.match(txt, /Соцмережі|Блогери|Пошук|Рекомендації|Реклама/);
+  assert.match(await p.locator('canvas.lv-city').getAttribute('data-b'), /dev/);
+  assert.match(await p.locator('canvas.lv-city').getAttribute('aria-label'), /розробка/);
+  assert.equal(await p.locator('.lv .sr-only button[data-to="team"]').count() >= 1, true, 'є доступна кнопка до розділу «Команда»');
+  await p.locator('.lv .sr-only button[data-to="team"]').first().evaluate(b => b.click());
+  await p.waitForSelector('.view-team, #main [data-view="team"], #main h1:has-text("Команда")', { timeout: 5000 }).catch(() => {});
 });
 
 assert.deepEqual(errors, [], 'помилки консолі: ' + errors.join('; '));

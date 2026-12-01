@@ -1,0 +1,265 @@
+// Симулятор стартапу · «Місто компанії»: ізометрична сцена на головній у режимі симуляції.
+// Будівлі показують, що вже є в компанії (команда, продукт, реклама, сервери), клієнти приходять дорогами,
+// день змінюється ранком і вечором. Це лише картинка: рушій гри не змінюється, дані беруться зі стану.
+// Малює canvas; цикл анімації зупиняється сам, коли полотно зникає зі сторінки.
+import { esc } from './ui.js';
+import { plural } from './sim.js';
+
+const W = 960, H = 600, N = 10, TW = 84, TH = 42, OX = 480, OY = 84, SLAB = 22;
+const px = (i, j) => [OX + (i - j) * TW / 2, OY + (i + j) * TH / 2];
+const hx = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const mix = (a, b, t) => { const A = hx(a), B = hx(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const sh = (h, k) => `rgb(${hx(h).map(v => Math.max(0, Math.min(255, v * k)) | 0)})`;
+const rnd = (a, b) => { let h = (Math.imul(a + 7, 73856093) ^ Math.imul(b + 13, 19349663)) >>> 0; h = Math.imul(h ^ h >>> 15, 2246822507) >>> 0; return (h % 10000) / 10000; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const okHex = c => /^#[0-9a-f]{6}$/i.test(c || '');
+
+// усе, що можна побачити: де стоїть, якого кольору і куди веде клік
+const SPOT = {
+  hq: { n: 'Штаб', d: 'Засновник і стратегія. Тут головна сторінка.', c: '#5b6b8f', at: [1, 3], go: 'dash' },
+  app: { n: 'Застосунок', d: 'Ваш продукт: функції й запуск.', c: '#3d5afe', at: [4, 4], go: 'product' },
+  dev: { n: 'Розробка', d: 'Розробники й дизайнери будують продукт.', c: '#6a5acd', at: [2, 6], go: 'team' },
+  srv: { n: 'Сервери', d: 'Інфраструктура для великої кількості клієнтів.', c: '#2f8f83', at: [7, 3], go: 'product' },
+  mkt: { n: 'Маркетинг', d: 'Реклама, блогери й продажі приводять клієнтів.', c: '#e8833a', at: [6, 7], go: 'marketing' },
+  sup: { n: 'Підтримка', d: 'Люди, що відповідають клієнтам.', c: '#1f9d6a', at: [8, 7], go: 'team' },
+};
+const CHC = { ads: '#ff8fa3', bloggers: '#6aa8ff', social: '#b79bff', seo: '#2fb97a', events: '#ffc83a', wom: '#ffa05a', press: '#5cc9c9' };
+const POND = ['8,1', '8,2', '9,1', '9,2'];
+const LAMPS = [[3, 4], [6, 4], [4, 6], [6, 6], [1, 4], [8, 6], [4, 2], [6, 8]];
+const road = (i, j) => i === 5 || j === 5;
+const TREES = []; { const taken = new Set([...Object.values(SPOT).map(b => b.at.join(',')), ...POND, ...LAMPS.map(l => l.join(','))]); for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { if (road(i, j) || taken.has(i + ',' + j)) continue; const r = rnd(i, j); if (r > .78) TREES.push({ i, j, kind: r > .9 ? 1 : 0 }); } }
+
+const nfOf = h => h < 5 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h < 18 ? 0 : h < 20 ? (h - 18) / 2 : 1;
+const dusk = h => Math.max(0, 1 - Math.min(Math.abs(h - 18), Math.abs(h - 6.2)) / 1.6);
+
+// що є в компанії зараз: за станом гри
+export function cityPlan(S) {
+  const s = S.s, team = s.team.filter(m => !m.leaving), cnt = r => team.filter(m => m.role === r).length;
+  const m = s.mkt || {}, ads = (m.ads || 0) + (m.bloggers || 0) + (m.referral || 0) + (m.events || 0);
+  const devN = cnt('dev') + cnt('design'), mktN = cnt('mkt') + cnt('sales');
+  const feats = (s.product.built || []).length, launched = !!s.product.launched;
+  const out = [];
+  out.push({ k: 'hq', h: 62, col: okHex(s.company.color) ? s.company.color : null, lab: s.company.name });
+  out.push({ k: 'app', h: 74 + Math.min(6, feats) * 6, build: !launched });
+  if (devN) out.push({ k: 'dev', h: 52 + Math.min(3, devN) * 8 });
+  if (S.hasFlag?.('infra') || S.activeUsers() > 2000) out.push({ k: 'srv', h: 56 });
+  if (ads > 0 || mktN) out.push({ k: 'mkt', h: 54 + Math.min(3, mktN) * 6 });
+  if (cnt('support')) out.push({ k: 'sup', h: 44 });
+  return out;
+}
+
+const C = { raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], pend: false };
+const tween = new Map(); // k -> момент появи для анімації зростання
+
+export function cityMarkup(S) {
+  const plan = cityPlan(S), people = 1 + S.s.team.filter(m => !m.leaving).length;
+  const lab = `Місто компанії «${S.s.company.name}»: ${plan.map(p => SPOT[p.k].n.toLowerCase()).join(', ')}. У команді ${people} ${plural(people, 'людина', 'людини', 'людей')}.`;
+  return `<canvas class="lv-scene lv-city" width="${W}" height="${H}" role="img" aria-label="${esc(lab)}" data-people="${people}" data-b="${plan.map(p => p.k).join(',')}"></canvas>
+    <ul class="sr-only" aria-label="Будівлі компанії">${plan.map(p => `<li><button type="button" data-act="go" data-to="${SPOT[p.k].go}">${esc(SPOT[p.k].n)}</button></li>`).join('')}</ul>`;
+}
+
+// підключає canvas до стану й запускає (або одноразово малює) сцену
+export function paintCity(root, S, L) {
+  const cv = root.querySelector('canvas.lv-city'); if (!cv) return;
+  C.S = S; C.L = L; C.plan = cityPlan(S);
+  const seen = C.seen.get(S.s) || (C.seen.set(S.s, new Set()), C.seen.get(S.s)), first = seen.size === 0;
+  for (const p of C.plan) if (!seen.has(p.k)) { seen.add(p.k); tween.set(p.k, first ? -99 : C.t); }
+  C.target = L.tick % 2 ? 19 : 10;
+  C.reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (cv !== C.cv) { // нове полотно: прив'язуємо події
+    C.cv = cv; C.hov = null; C.tip = null;
+    const stage = cv.parentElement; let tip = stage.querySelector('.lv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'lv-tip'; tip.hidden = true; stage.appendChild(tip); } C.tipEl = tip;
+    cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
+    cv.addEventListener('click', () => { if (C.hov) cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: SPOT[C.hov].go })); });
+    if (C.reduce) C.hour = C.target; // без плавної зміни дня й ночі
+  }
+  if (C.reduce) { C.hour = C.target; draw(); return; }
+  if (!C.raf) { C.last = performance.now(); C.raf = requestAnimationFrame(frame); }
+}
+
+function geo(i, j, Hh, ins) { const [x, y] = px(i, j), w = TW / 2 - ins * 2, d = TH / 2 - ins, cxm = x, cym = y + TH / 2; return { L: [cxm - w, cym], R: [cxm + w, cym], T: [cxm, cym - d], B: [cxm, cym + d], H: Hh, cxm, cym }; }
+const lf = (g, u, v) => [g.L[0] + (g.B[0] - g.L[0]) * u, g.L[1] + (g.B[1] - g.L[1]) * u - v];
+const rf = (g, u, v) => [g.B[0] + (g.R[0] - g.B[0]) * u, g.B[1] + (g.R[1] - g.B[1]) * u - v];
+let cx;
+function poly(pts, fill, stroke) { cx.beginPath(); pts.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath(); if (fill) { cx.fillStyle = fill; cx.fill(); } if (stroke) { cx.strokeStyle = stroke; cx.stroke(); } }
+function rr(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+function prism(g, col, z0 = 0) {
+  const Hh = g.H;
+  poly([[g.L[0], g.L[1] - z0], [g.B[0], g.B[1] - z0], [g.B[0], g.B[1] - Hh], [g.L[0], g.L[1] - Hh]], sh(col, .84));
+  poly([[g.R[0], g.R[1] - z0], [g.B[0], g.B[1] - z0], [g.B[0], g.B[1] - Hh], [g.R[0], g.R[1] - Hh]], sh(col, .64));
+  poly([[g.L[0], g.L[1] - Hh], [g.T[0], g.T[1] - Hh], [g.R[0], g.R[1] - Hh], [g.B[0], g.B[1] - Hh]], sh(col, 1.12));
+}
+
+function sky(nf, dk) {
+  const top = mix(mix('#b6d5f1', '#f6b98c', dk), '#262830', nf), bot = mix(mix('#f4f0e6', '#fde1c8', dk), '#454851', nf), g = cx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top); g.addColorStop(1, bot); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  const hr = C.hour, day = hr >= 6 && hr <= 19, u = day ? (hr - 6) / 13 : ((hr < 6 ? hr + 24 : hr) - 19) / 11, sx = 70 + u * 820, sy = 330 - Math.sin(u * Math.PI) * 250;
+  if (day) { const gl = cx.createRadialGradient(sx, sy, 4, sx, sy, 90); gl.addColorStop(0, 'rgba(255,240,190,.9)'); gl.addColorStop(1, 'rgba(255,240,190,0)'); cx.fillStyle = gl; cx.beginPath(); cx.arc(sx, sy, 90, 0, 7); cx.fill(); cx.fillStyle = '#fff3b8'; cx.beginPath(); cx.arc(sx, sy, 18, 0, 7); cx.fill(); }
+  else { for (let k = 0; k < 46; k++) { const tw = .5 + .5 * Math.sin(C.t * 2 + k); cx.fillStyle = `rgba(255,255,255,${(.3 + .5 * tw) * nf})`; cx.fillRect(rnd(k, 1) * W, rnd(k, 2) * 300, 1.6, 1.6); } cx.fillStyle = '#eceff4'; cx.beginPath(); cx.arc(sx, sy, 15, 0, 7); cx.fill(); cx.fillStyle = bot; cx.beginPath(); cx.arc(sx + 6, sy - 3, 13, 0, 7); cx.fill(); }
+  [[0, 90, 70, 8], [1, 150, 95, 5], [2, 60, 58, 11], [3, 210, 80, 6]].forEach(([k, y, r, s]) => { const x = ((k * 330 + C.t * s) % 1300) - 170; cx.fillStyle = `rgba(255,255,255,${.85 - nf * .55})`; [[0, 0, 1], [.7, -.15, .7], [-.7, -.1, .65], [1.3, .05, .5]].forEach(([a, b, c]) => { cx.beginPath(); cx.ellipse(x + a * r, y + b * r * .4, r * c, r * .34 * c + 4, 0, 0, 7); cx.fill(); }); });
+}
+function island(nf) {
+  const Bq = px(N, 0), Cc = px(N, N), D = px(0, N), th = SLAB, k = 1 - nf * .4;
+  const ap1 = [Cc[0] - 30, Cc[1] + th + 78], ap2 = [Cc[0] + 20, Cc[1] + th + 60];
+  poly([[D[0], D[1] + th], [Cc[0], Cc[1] + th], ap1, [D[0] + 170, D[1] + th + 42]], sh('#7d6a52', k));
+  poly([[Cc[0], Cc[1] + th], [Bq[0], Bq[1] + th], [Bq[0] - 150, Bq[1] + th + 44], ap2, ap1], sh('#675642', k));
+  poly([[D[0] + 170, D[1] + th + 42], ap1, [Cc[0] - 90, Cc[1] + th + 30]], sh('#8c785d', k));
+  poly([[D[0], D[1]], [Cc[0], Cc[1]], [Cc[0], Cc[1] + th], [D[0], D[1] + th]], '#b99a6b');
+  poly([[Cc[0], Cc[1]], [Bq[0], Bq[1]], [Bq[0], Bq[1] + th], [Cc[0], Cc[1] + th]], '#9c7e52');
+  poly([[D[0], D[1]], [Cc[0], Cc[1]], [Cc[0], Cc[1] + 7], [D[0], D[1] + 7]], '#8fbf6e');
+  poly([[Cc[0], Cc[1]], [Bq[0], Bq[1]], [Bq[0], Bq[1] + 7], [Cc[0], Cc[1] + 7]], '#74a456');
+}
+function tile(i, j, x, y) {
+  const k = i + ',' + j, dm = f => poly([[x, y], [x + TW / 2, y + TH / 2], [x, y + TH], [x - TW / 2, y + TH / 2]], f), t = C.t;
+  if (POND.includes(k)) { dm('#8fc3e6'); cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.beginPath(); cx.ellipse(x + Math.sin(t * 1.3 + i) * 6, y + TH / 2, 12, 4, 0, 0, 7); cx.stroke(); return; }
+  if (road(i, j)) {
+    dm('#d3d8e2'); cx.strokeStyle = '#b9c0cd'; cx.lineWidth = 1.2;
+    const ed = (a, b) => { cx.beginPath(); cx.moveTo(...a); cx.lineTo(...b); cx.stroke(); }, t0 = [x, y], r0 = [x + TW / 2, y + TH / 2], b0 = [x, y + TH], l0 = [x - TW / 2, y + TH / 2];
+    if (i === 5 && j !== 5) { ed(t0, r0); ed(b0, l0); } else if (j === 5 && i !== 5) { ed(t0, l0); ed(r0, b0); } cx.lineWidth = 1;
+    cx.save(); cx.strokeStyle = 'rgba(61,90,254,.75)'; cx.lineWidth = 2.2; cx.setLineDash([7, 9]); cx.lineDashOffset = -t * 28 * (i === 5 ? -1 : 1); cx.beginPath();
+    if (i === 5) { cx.moveTo(x + TW / 4, y + TH / 4); cx.lineTo(x - TW / 4, y + TH * 3 / 4); } else { cx.moveTo(x - TW / 4, y + TH / 4); cx.lineTo(x + TW / 4, y + TH * 3 / 4); } cx.stroke(); cx.restore();
+    return;
+  }
+  const r = rnd(i, j); dm(mix((i + j) % 2 ? '#d5e9c9' : '#cde3c0', (i + j) % 2 ? '#c4ddb4' : '#bdd8ac', r));
+  for (let q = 0; q < 4; q++) { const gx = x + (rnd(i * 3 + q, j) - .5) * TW * .5, gy = y + TH * .5 + (rnd(i, j * 3 + q) - .5) * TH * .5; cx.strokeStyle = 'rgba(90,140,70,.55)'; cx.beginPath(); cx.moveTo(gx, gy); cx.lineTo(gx - 1, gy - 4); cx.moveTo(gx + 2, gy); cx.lineTo(gx + 3, gy - 3.5); cx.stroke(); }
+}
+function tree(o, nf) {
+  const [x, y] = px(o.i, o.j), yy = y + TH / 2 + 4, sway = Math.sin(C.t * 1.1 + o.i * 2) * 1.6, s = o.kind ? 1.25 : 1;
+  cx.fillStyle = 'rgba(0,0,0,.14)'; cx.beginPath(); cx.ellipse(x + 8, yy, 14 * s, 5 * s, 0, 0, 7); cx.fill(); cx.fillStyle = '#7a5a3a'; cx.fillRect(x - 2, yy - 14 * s, 4, 14 * s);
+  [[0, -26, 15, '#4f9a47'], [-5, -20, 11, '#5faa52'], [6, -19, 11, '#468c3f'], [sway, -36, 11, '#6bb85c']].forEach(([dx, dy, r, c]) => { cx.fillStyle = sh(c, 1 - nf * .2); cx.beginPath(); cx.arc(x + dx + sway * (dy < -30 ? 1 : .3), yy + dy * s, r * s * .8, 0, 7); cx.fill(); });
+}
+function lamp(l, nf) { const [x, y] = px(l[0], l[1]), yy = y + TH / 2 + 3; cx.fillStyle = 'rgba(0,0,0,.12)'; cx.beginPath(); cx.ellipse(x + 4, yy, 6, 2.4, 0, 0, 7); cx.fill(); cx.fillStyle = '#4a5366'; cx.fillRect(x - 1, yy - 30, 2.4, 30); cx.fillRect(x - 1, yy - 31, 8, 2); cx.fillStyle = nf > .3 ? '#ffe9a0' : '#fff6d0'; cx.beginPath(); cx.arc(x + 6, yy - 27, 3, 0, 7); cx.fill(); }
+function person(p) {
+  const [x, y] = px(p.i, p.j), yy = y + TH / 2, ph = C.t * 10 + p.ph, s = 1.15;
+  cx.fillStyle = 'rgba(0,0,0,.18)'; cx.beginPath(); cx.ellipse(x, yy + 2, 6, 2.6, 0, 0, 7); cx.fill();
+  cx.strokeStyle = '#2b3245'; cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(x - 1.5, yy - 6); cx.lineTo(x - 1.5 + Math.sin(ph) * 2, yy); cx.moveTo(x + 1.5, yy - 6); cx.lineTo(x + 1.5 - Math.sin(ph) * 2, yy); cx.stroke(); cx.lineWidth = 1;
+  cx.fillStyle = p.col; rr(x - 4 * s, yy - 15 * s, 8 * s, 10 * s, 3); cx.fill(); cx.fillStyle = '#f1c9a5'; cx.beginPath(); cx.arc(x, yy - 18.5 * s, 3.8 * s, 0, 7); cx.fill(); cx.fillStyle = p.hair; cx.beginPath(); cx.arc(x, yy - 19.5 * s, 3.8 * s, Math.PI, 0); cx.fill();
+  cx.fillStyle = '#1d2330'; cx.fillRect(x + 3.5, yy - 12 + Math.sin(ph) * .6, 3, 5); cx.fillStyle = '#bfe0ff'; cx.fillRect(x + 4, yy - 11.5 + Math.sin(ph) * .6, 1.6, 3);
+}
+function windows(g, b, nf) {
+  const rows = Math.max(1, Math.floor((g.H - 22) / 16));
+  for (const face of [0, 1]) for (let r = 0; r < rows; r++) for (let c = 0; c < 2; c++) {
+    const u0 = .17 + c * .38, u1 = u0 + .24, v0 = 12 + r * 16 + 8, v1 = v0 + 9, f = face ? rf : lf, lit = rnd(b.at[0] * 7 + r * 3 + face, b.at[1] * 5 + c) > .35;
+    const col = nf > .4 ? (lit ? '#ffd873' : '#4b5163') : mix('#cfe3fa', '#9cc0ea', (r % 2) * .4);
+    poly([f(g, u0, v0), f(g, u1, v0), f(g, u1, v1), f(g, u0, v1)], face ? sh(col, .8) : col);
+    if (nf < .4) poly([f(g, u0, v1), f(g, u0 + .07, v1), f(g, u0, v1 - 5)], 'rgba(255,255,255,.55)');
+  }
+}
+function pt(o) { if (C.P.length < 120) C.P.push({ age: 0, ...o }); }
+function roof(b, g, top, nf) {
+  const [x, y] = top, t = C.t;
+  if (b.k === 'hq') { cx.fillStyle = '#e9ecf3'; cx.fillRect(x - 1.2, y - 26, 2.4, 26); poly([[x + 1.2, y - 26], [x + 15 + Math.sin(t * 4) * 1.5, y - 23], [x + 1.2, y - 17]], '#e8c93a'); }
+  else if (b.k === 'app') {
+    const sc = (f, u0, u1, v0, v1) => poly([f(g, u0, v0), f(g, u1, v0), f(g, u1, v1), f(g, u0, v1)], '#fff'); sc(lf, .14, .86, g.H * .45, g.H * .9);
+    for (let k = 0; k < 5; k++) { const u0 = .2 + k * .13, hh = g.H * (.5 + .06 * ((k * 5 + Math.floor(t * 1.4)) % 5 + 1) * .55); poly([lf(g, u0, g.H * .5), lf(g, u0 + .08, g.H * .5), lf(g, u0 + .08, hh), lf(g, u0, hh)], '#3d5afe'); }
+    cx.fillStyle = '#e9ecf3'; cx.fillRect(x - 1, y - 24, 2, 24); cx.fillStyle = Math.floor(t * 2) % 2 ? '#ff5a5a' : '#ffb0b0'; cx.beginPath(); cx.arc(x, y - 25, 2.8, 0, 7); cx.fill();
+  } else if (b.k === 'dev') { poly([[x - 10, y - 1], [x + 10, y + 9], [x + 10, y + 3], [x - 10, y - 7]], '#2b3245'); cx.fillStyle = '#9cf0b5'; for (let k = 0; k < 3; k++) cx.fillRect(x - 7 + k * 2, y - 4 + k * 1.2 + (k % 2) * .5, 5 - (k % 2) * 2, 1.4); if (!C.reduce && Math.random() < .04 * C.sp) pt({ type: 'code', x: x + (Math.random() - .5) * 22, y: y - 10, vy: -18, ttl: 1.6, txt: ['{}', '</>', '()=>', '01'][Math.floor(Math.random() * 4)] }); }
+  else if (b.k === 'srv') { for (let r = 0; r < Math.floor((g.H - 16) / 12); r++) for (const f of [lf, rf]) { const lit = Math.sin(t * 5 + r * 2.1 + (f === rf ? 1.7 : 0)) > -.2; poly([f(g, .2, 10 + r * 12), f(g, .8, 10 + r * 12), f(g, .8, 17 + r * 12), f(g, .2, 17 + r * 12)], f === lf ? '#1b3a35' : '#15302b'); cx.fillStyle = lit ? '#7dffb0' : '#2f6a55'; const [a, c] = f(g, .3, 13.5 + r * 12); cx.fillRect(a - 1.5, c - 1.5, 3, 3); } }
+  else if (b.k === 'mkt') { cx.fillStyle = '#6a7280'; cx.fillRect(x - 1.5, y - 8, 3, 12); poly([[x - 26, y - 34], [x + 26, y - 34], [x + 26, y - 8], [x - 26, y - 8]], '#fff', '#c8ccd6'); const cols = ['#e8833a', '#f7b955', '#3d5afe', '#1f9d6a']; for (let k = 0; k < 4; k++) { const hh = y - 30 + Math.abs(Math.sin(t * 1.5 + k)) * -6; poly([[x - 22 + k * 11, y - 12], [x - 14 + k * 11, y - 12], [x - 14 + k * 11, hh], [x - 22 + k * 11, hh]], cols[k]); } }
+  else if (b.k === 'sup') { cx.strokeStyle = '#e9ecf3'; cx.lineWidth = 3; cx.beginPath(); cx.arc(x, y + 1, 10, Math.PI, 0); cx.stroke(); cx.fillStyle = '#1d2330'; cx.fillRect(x - 13, y, 5, 6); cx.fillRect(x + 8, y, 5, 6); cx.lineWidth = 1; }
+}
+function building(b, grow, nf) {
+  const sp = SPOT[b.k], col = b.col || sp.c, e = 1 - Math.pow(1 - grow, 3), Hh = Math.max(4, b.h * e * (b.build ? .55 : 1)), at = sp.at;
+  const g0 = geo(at[0], at[1], 0, 4.5); poly([g0.R, g0.B, [g0.B[0] + Hh * .5, g0.B[1] + Hh * .18], [g0.R[0] + Hh * .5, g0.R[1] + Hh * .18]], 'rgba(40,50,30,.16)');
+  prism(geo(at[0], at[1], 5, 1.5), '#d9dce4');
+  const g = geo(at[0], at[1], Hh, 4.5); prism(g, col, 5);
+  if (grow < 1 || b.build) {
+    cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 1.4;
+    for (let k = 1; k < 5; k++) { const v = Hh * k / 5; cx.beginPath(); cx.moveTo(...lf(g, 0, v)); cx.lineTo(...lf(g, 1, v)); cx.lineTo(...rf(g, 1, v)); cx.stroke(); }
+    for (let k = 0; k <= 3; k++) { cx.beginPath(); cx.moveTo(...lf(g, k / 3, 0)); cx.lineTo(...lf(g, k / 3, Hh)); cx.stroke(); } cx.lineWidth = 1;
+    if (!C.reduce && Math.random() < .3 * C.sp) pt({ type: 'dust', x: g.cxm + (Math.random() - .5) * 50, y: g.cym + 6, vy: -12, ttl: 1.1 });
+    label(b, g.cxm, g.cym - Hh - 14); return;
+  }
+  const cr = geo(at[0], at[1], Hh + 4, 3);
+  poly([[cr.L[0], cr.L[1] - Hh], [cr.B[0], cr.B[1] - Hh], [cr.B[0], cr.B[1] - Hh - 4], [cr.L[0], cr.L[1] - Hh - 4]], sh('#f3f4f8', .9)); poly([[cr.R[0], cr.R[1] - Hh], [cr.B[0], cr.B[1] - Hh], [cr.B[0], cr.B[1] - Hh - 4], [cr.R[0], cr.R[1] - Hh - 4]], sh('#f3f4f8', .7));
+  poly([[cr.L[0], cr.L[1] - Hh - 4], [cr.T[0], cr.T[1] - Hh - 4], [cr.R[0], cr.R[1] - Hh - 4], [cr.B[0], cr.B[1] - Hh - 4]], sh(col, 1.22));
+  windows(g, { at }, nf);
+  poly([lf(g, .4, 5), lf(g, .6, 5), lf(g, .6, 19), lf(g, .4, 19)], '#2b3245'); poly([lf(g, .4, 19), lf(g, .6, 19), lf(g, .6, 22), lf(g, .4, 22)], '#fff');
+  const top = [g.cxm, g.cym - Hh - 4]; roof({ k: b.k }, g, top, nf);
+  if (C.hov === b.k) { cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(g.L[0], g.L[1] - 5); cx.lineTo(g.L[0], g.L[1] - Hh - 4); cx.lineTo(g.T[0], g.T[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - 5); cx.stroke(); cx.lineWidth = 1; }
+  label(b, top[0], top[1] - (b.k === 'app' ? 46 : b.k === 'hq' ? 44 : b.k === 'mkt' ? 46 : 34), col);
+}
+function label(b, x, y, col) {
+  const sp = SPOT[b.k], lab = b.k === 'hq' && b.lab ? b.lab.slice(0, 22) : sp.n + (b.build ? ' (скоро)' : '');
+  cx.font = '600 11px system-ui, sans-serif'; const w = cx.measureText(lab).width + 16;
+  cx.globalAlpha = C.hov === b.k ? 1 : .92; cx.fillStyle = '#fff'; rr(x - w / 2, y - 10, w, 20, 10); cx.fill(); cx.strokeStyle = col || sp.c; cx.lineWidth = 1.6; cx.stroke(); cx.lineWidth = 1;
+  cx.fillStyle = '#1d2330'; cx.textAlign = 'center'; cx.fillText(lab, x, y + 4); cx.globalAlpha = 1;
+  if (b.k === 'hq' && C.L && C.pend) { const bx = x + w / 2 + 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
+}
+function drawP() {
+  C.P.forEach(p => {
+    const a = 1 - p.age; cx.globalAlpha = Math.max(0, a);
+    if (p.type === 'coin') { cx.fillStyle = '#e8c93a'; cx.beginPath(); cx.ellipse(p.x, p.y, 5.5 * (.4 + .6 * Math.abs(Math.cos(p.age * 9))), 5.5, 0, 0, 7); cx.fill(); cx.strokeStyle = '#a98a00'; cx.stroke(); }
+    else if (p.type === 'spark') { cx.fillStyle = p.col || '#fff'; cx.beginPath(); cx.arc(p.x, p.y, 2 * a + .5, 0, 7); cx.fill(); }
+    else if (p.type === 'dust') { cx.fillStyle = '#d9d2c4'; cx.beginPath(); cx.arc(p.x, p.y, 4 + p.age * 9, 0, 7); cx.fill(); }
+    else if (p.type === 'code') { cx.fillStyle = '#fff'; cx.font = 'bold 10px monospace'; cx.textAlign = 'center'; cx.fillText(p.txt, p.x, p.y); }
+    cx.globalAlpha = 1;
+  });
+}
+
+function draw() {
+  const cv = C.cv; if (!cv || !cv.isConnected) return;
+  cx = cv.getContext('2d'); const nf = nfOf(C.hour), dk = dusk(C.hour), plan = C.plan, S = C.S;
+  C.pend = S.s.inbox.some(m => m.choices && m.chosen == null && m.until === S.s.week);
+  sky(nf, dk);
+  cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
+  cx.fillStyle = 'rgba(0,0,0,.09)'; cx.beginPath(); cx.ellipse(OX, OY + N * TH + SLAB + 120, 330, 20, 0, 0, 7); cx.fill();
+  island(nf);
+  for (let s = 0; s < 2 * N - 1; s++) for (let i = 0; i < N; i++) { const j = s - i; if (j < 0 || j >= N) continue; const [x, y] = px(i, j); tile(i, j, x, y); }
+  C.pk.forEach(p => { p.tr.forEach((q, k) => { const [x, y] = px(q[0], q[1]); cx.globalAlpha = (k + 1) / p.tr.length * .5; cx.fillStyle = '#3d5afe'; cx.beginPath(); cx.arc(x, y + TH / 2, 2.8, 0, 7); cx.fill(); }); cx.globalAlpha = 1; const [x, y] = px(p.i, p.j); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y + TH / 2, 4.6, 0, 7); cx.fill(); cx.fillStyle = '#3d5afe'; cx.beginPath(); cx.arc(x, y + TH / 2, 3.2, 0, 7); cx.fill(); });
+  const items = []; plan.forEach(b => items.push({ z: SPOT[b.k].at[0] + SPOT[b.k].at[1], b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => items.push({ z: o.i + o.j + .02, o })); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
+  items.sort((a, b) => a.z - b.z);
+  items.forEach(it => { if (it.b) { const t0 = tween.get(it.b.k) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else lamp(it.l, nf); });
+  drawP(); cx.restore();
+  cx.globalCompositeOperation = 'multiply'; cx.fillStyle = mix(mix('#ffffff', '#ffd2ad', dk * .9), '#8d91a3', nf); cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over';
+  if (nf > .05) {
+    cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5); cx.globalCompositeOperation = 'lighter';
+    LAMPS.forEach(l => { const [x, y] = px(l[0], l[1]), gr = cx.createRadialGradient(x + 6, y + TH / 2 - 26, 2, x + 6, y + TH / 2 - 10, 64); gr.addColorStop(0, `rgba(255,214,120,${.55 * nf})`); gr.addColorStop(1, 'rgba(255,214,120,0)'); cx.fillStyle = gr; cx.beginPath(); cx.arc(x + 6, y + TH / 2 - 10, 64, 0, 7); cx.fill(); });
+    plan.forEach(b => { const [x, y] = px(SPOT[b.k].at[0], SPOT[b.k].at[1]), gr = cx.createRadialGradient(x, y + TH / 2 - b.h * .5, 4, x, y + TH / 2 - b.h * .5, 70); gr.addColorStop(0, `rgba(255,205,110,${.32 * nf})`); gr.addColorStop(1, 'rgba(255,205,110,0)'); cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y + TH / 2 - b.h * .5, 70, 0, 7); cx.fill(); });
+    cx.restore(); cx.globalCompositeOperation = 'source-over';
+  }
+}
+
+const PCOL = ['#3d5afe', '#e8833a', '#1f9d6a', '#c0508f', '#6a5acd', '#2aa3b8'], HR = ['#2b2118', '#5a3a22', '#c9a24a', '#1d2330'];
+function spawn() {
+  const S = C.S, last = S.s.last, vis = Object.entries(last?.visits || {}).filter(([k, v]) => CHC[k] && v > 0), tot = vis.reduce((a, [, v]) => a + v, 0);
+  let col = PCOL[Math.floor(Math.random() * PCOL.length)]; if (tot) { let r = Math.random() * tot; for (const [k, v] of vis) { r -= v; if (r <= 0) { col = CHC[k]; break; } } }
+  const ends = [[0, 5], [9, 5], [5, 0], [5, 9]], e = ends[Math.floor(Math.random() * 4)], path = [];
+  if (e[0] === 0) for (let i = 0; i <= 5; i++) path.push([i, 5]); else if (e[0] === 9) for (let i = 9; i >= 5; i--) path.push([i, 5]); else if (e[1] === 0) for (let j = 0; j <= 5; j++) path.push([5, j]); else for (let j = 9; j >= 5; j--) path.push([5, j]);
+  path.push([4, 5]); path.push([4, 4]);
+  C.people.push({ path, k: 0, t: 0, i: path[0][0], j: path[0][1], col, hair: HR[Math.floor(Math.random() * 4)], ph: Math.random() * 6, spd: 1.3 + Math.random() * .5 });
+}
+function mv(p, d, sp) { p.t += d * sp; while (p.t >= 1 && p.k < p.path.length - 1) { p.t -= 1; p.k++; } if (p.k < p.path.length - 1) { const a = p.path[p.k], b = p.path[p.k + 1]; p.i = a[0] + (b[0] - a[0]) * p.t; p.j = a[1] + (b[1] - a[1]) * p.t; } }
+function step(d) {
+  const S = C.S, hist = S.s.history.at(-1), launched = !!S.s.product.launched, hasSrv = C.plan.some(b => b.k === 'srv');
+  C.t += d;
+  const vt = Object.values(S.s.last?.visits || {}).reduce((a, b) => a + (b || 0), 0);
+  C.acc += d * (launched ? clamp(.25 + vt / 120, .25, 2.4) : 0); while (C.acc >= 1 && C.people.length < 40) { C.acc--; spawn(); } C.acc = Math.min(C.acc, 1);
+  C.pkAcc += d * (hasSrv ? 1.1 : 0); while (C.pkAcc >= 1) { C.pkAcc--; C.pk.push({ path: [[7, 3], [7, 4], [7, 5], [6, 5], [5, 5], [4, 5], [4, 4]], k: 0, t: 0, i: 7, j: 3, tr: [] }); }
+  C.people.forEach(p => mv(p, d, p.spd));
+  C.people = C.people.filter(p => { if (p.k >= p.path.length - 1) { if ((hist?.rev || 0) > 0) { const [x, y] = px(4, 4); pt({ type: 'coin', x, y: y - 60, vy: -34, ttl: 1.2 }); for (let q = 0; q < 4; q++) pt({ type: 'spark', x, y: y - 20, vx: (Math.random() - .5) * 50, vy: -20 - Math.random() * 30, g: 60, ttl: .8, col: '#9fb2ff' }); } return false; } return true; });
+  C.pk.forEach(p => { p.tr.push([p.i, p.j]); if (p.tr.length > 7) p.tr.shift(); mv(p, d, 3.2); }); C.pk = C.pk.filter(p => p.k < p.path.length - 1);
+  C.P.forEach(p => { p.age += d / (p.ttl || 1.5); p.x += (p.vx || 0) * d; p.y += (p.vy || 0) * d; if (p.g) p.vy += p.g * d; }); C.P = C.P.filter(p => p.age < 1);
+}
+function frame(now) {
+  C.raf = 0;
+  if (!C.cv || !C.cv.isConnected || C.reduce) return;
+  const dt = Math.min(.1, (now - C.last) / 1000); C.last = now;
+  const L = C.L, running = L && L.run !== 'pause'; C.sp = running ? (L.kind === 'play' ? 1 : 3) : 0;
+  // день і ніч плавно доходять до потрібної години, навіть на паузі
+  const dh = C.target - C.hour; C.hour += Math.sign(dh) * Math.min(Math.abs(dh), dt * 6);
+  if (running || C.people.length || C.P.length) step(dt * (running ? C.sp : .0001));
+  draw();
+  C.raf = requestAnimationFrame(frame);
+}
+// наведення: яка будівля під курсором
+const inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > y) !== (pts[j][1] > y) && x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c; return c; };
+function onMove(e) {
+  const r = C.cv.getBoundingClientRect(), k = W / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k - (C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
+  let hit = null;
+  [...C.plan].sort((a, b) => SPOT[b.k].at[0] + SPOT[b.k].at[1] - SPOT[a.k].at[0] - SPOT[a.k].at[1]).forEach(b => { if (hit) return; const at = SPOT[b.k].at, g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = b.k; });
+  C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
+  const tip = C.tipEl; if (!tip) return;
+  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (e.clientY - r.top + 16) + 'px'; tip.innerHTML = `<b>${esc(SPOT[hit].n)}</b>${esc(SPOT[hit].d)}`; } else tip.hidden = true;
+  if (C.reduce) draw();
+}
