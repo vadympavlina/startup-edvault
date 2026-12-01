@@ -4,6 +4,7 @@ import { esc } from './ui.js';
 import { icon } from './icons.js';
 import { money, num, pct, HOURS } from './sim.js';
 import { CHANNELS } from './data.js';
+import { crisisOf } from './crises.js';
 import { LOC, OPEN, SUP, phys, rentNow, trafficNow, ownStock, orderSizes, unitCost, secondCost } from './physical.js';
 
 export const BP = {
@@ -12,6 +13,7 @@ export const BP = {
   dev: { n: 'Розробка', c: '#6a5acd', d: 'Черга функцій: що будує команда зараз.', go: 'product', goT: 'До продукту' },
   srv: { n: 'Сервери', c: '#2f8f83', d: 'Інфраструктура: витримує чи ні велику кількість клієнтів.', go: 'product', goT: 'До продукту' },
   mkt: { n: 'Маркетинг', c: '#e8833a', d: 'Скільки грошей і сил ідуть на привернення клієнтів.', go: 'marketing', goT: 'До реклами' },
+  rival: { n: 'Конкурент', c: '#8a3a3a', d: 'Хто ще бореться за ваших клієнтів і що з цим робити.', go: 'customers', goT: 'До клієнтів' },
   sup: { n: 'Підтримка', c: '#1f9d6a', d: 'Люди, що відповідають клієнтам і тримають їх задоволеними.', go: 'team', goT: 'До команди' },
 };
 // фізичний формат: інші назви, ті самі місця
@@ -31,7 +33,7 @@ const out = (id, t) => `<output data-out="${id}">${t}</output>`;
 
 function hq(S) {
   const s = S.s, used = S.totalHours() + (s.mkt.events || 0), over = used > HOURS, pend = s.inbox.filter(m => m.choices && m.chosen == null);
-  const letters = pend.map(m => `<div class="cb-l"><b>${icon('mail', 15)} ${esc(m.title)}</b><p>${esc(String(m.body || '').slice(0, 220))}</p>${m.choices.map((c, i) => `<button class="btn sm ${i === 0 ? 'primary' : ''}" data-act="choose" data-id="${esc(m.id)}" data-i="${i}">${esc(c)}</button>`).join('')}</div>`).join('');
+  const letters = pend.map(m => { const cr = crisisOf(m); return `<div class="cb-l ${cr.tone === 'bad' ? 'cb-bad' : cr.tone === 'good' ? 'cb-good' : ''}"><span class="cb-tag">${cr.tone === 'bad' ? 'Криза' : cr.tone === 'good' ? 'Нагода' : 'Лист'}: ${esc(cr.t)}</span><b>${icon('mail', 15)} ${esc(m.title)}</b><p>${esc(String(m.body || '').slice(0, 220))}</p>${m.choices.map((c, i) => `<button class="btn sm ${i === 0 ? 'primary' : ''}" data-act="choose" data-id="${esc(m.id)}" data-i="${i}">${esc(c)}</button>`).join('')}${m.until != null ? `<small>Вирішіть до кінця тижня ${m.until + 1}.</small>` : ''}</div>`; }).join('');
   const rows = HR.map(([k, t, ic]) => { const v = s.hours[k] || 0; return `<div class="cb-h"><span>${icon(ic, 15)} ${t}</span><span class="hr-pm"><button class="ib" data-act="hrs" data-k="${k}" data-d="-1" aria-label="${t}: менше" ${v <= 0 ? 'disabled' : ''}>${icon('minus', 16)}</button><output>${v} год</output><button class="ib" data-act="hrs" data-k="${k}" data-d="1" aria-label="${t}: більше" ${v >= 40 ? 'disabled' : ''}>${icon('plus', 16)}</button></span></div>`; }).join('');
   const segs = S.segIds.map(k => `<button class="cb-sg ${s.target === k ? 'on' : ''}" data-act="target" data-k="${k}" aria-pressed="${s.target === k}"><b>${esc(S.seg(k).short)}</b><small>${S.seg(k).b2b ? 'організації' : 'люди'}</small></button>`).join('');
   return `<div class="cb-ts">${tile('Години', `${used} з ${HOURS}`, over ? 'bad' : '')}${tile('Сили', Math.round(s.founder.energy) + '%', s.founder.energy < 35 ? 'bad' : 'good')}${tile('Листи', pend.length, pend.length ? 'bad' : '')}</div>
@@ -65,6 +67,14 @@ function mkt(S) {
   ${sec('Канали')}${sl('ads', CHANNELS.ads.t, 0, 100000, 2000, m.ads || 0, v => money(v) + '/тиж', 'target')}${sl('events', CHANNELS.events.t, 0, 20, 2, m.events || 0, v => v + ' год/тиж', 'users')}${sl('referral', CHANNELS.referral.t, 0, Math.max(100, Math.round(S.s.price[S.s.target] * 1.5 / 10) * 10), 10, m.referral || 0, v => (v ? money(v) : 'вимкнено'), 'gift')}
   <div class="cb-h"><span>${icon('mic', 15)} Блогери, допис ${money(CHANNELS.bloggers.post)}</span><span class="hr-pm"><button class="ib" data-act="blog" data-d="-1" aria-label="Менше">${icon('minus', 16)}</button><output>${m.bloggers || 0}</output><button class="ib" data-act="blog" data-d="1" aria-label="Більше">${icon('plus', 16)}</button></span></div>
   ${info('Рекламу варто підкріпити продуктом: без запуску гроші йдуть даремно. Витрати цього тижня: ' + money(total) + '.')}`;
+}
+function rival(S) {
+  const s = S.s, k = s.target, G = S.seg(k), list = (S.I.competitors || []).map(c => ({ t: c.t, w: c.seg?.[k] || 0, price: c.price })).sort((a, b) => b.w - a.w);
+  const press = (s.comp[k] || 0) > 0, ap = S.appeal(k), str = Math.min(1, S.compOf(k));
+  return `<div class="cb-ts">${tile('Сила ринку', pct(str), str > .5 ? 'bad' : '')}${tile('Ваша привабливість', pct(ap), ap > .4 ? 'good' : '')}${tile('Тиск зараз', press ? 'є' : 'нема', press ? 'bad' : 'good')}</div>
+  ${sec('Хто бореться за «' + G.short + '»')}${list.length ? list.map(c => `<div class="cb-f"><div><b>${esc(c.t)}</b><div class="cb-bar"><i style="width:${Math.round(Math.min(1, c.w) * 100)}%;background:#8a3a3a"></i></div><small>${c.w ? 'сила ' + pct(Math.min(1, c.w)) : 'вас не торкається'}${c.price ? ', ціна ' + money(c.price) : ', безкоштовно'}</small></div></div>`).join('') : info('Прямих конкурентів не видно.')}
+  ${sec('Що можна зробити')}<button class="btn sm" data-act="bpCut" ${s.price[k] > 0 && s.model !== 'free' ? '' : 'disabled'}>${icon('tag', 14)} Знизити ціну на 10%</button>
+  ${info('Знижка приваблює, але лишає менше з клієнта. Надійніша відповідь: кращий продукт (розробка) і чесна реклама.')}`;
 }
 function sup(S) {
   const team = S.s.team.filter(m => !m.leaving && m.role === 'support'), u = S.activeUsers(), c = S.caps();
@@ -101,7 +111,7 @@ function deliveryP(S) {
   const p = phys(S), team = S.s.team.filter(m => !m.leaving && m.role === 'support');
   return `<div class="cb-ts">${tile('У дорозі', p.incoming + ' шт.')}${tile('Кур’єрів', team.length)}${tile('Запас', p.stock + ' шт.', p.stock < 15 ? 'bad' : 'good')}</div>${info(p.incoming ? 'Фургон їде зі складу в магазин: подивіться на карту.' : 'Зараз нічого не їде. Замовте партію на складі.')}`;
 }
-const BODY = { hq, app, dev, srv, mkt, sup };
+const BODY = { hq, app, dev, srv, mkt, sup, rival };
 const BODY_P = { ...BODY, app: shopP, srv: storeP, sup: deliveryP };
 
 export function buildingPanel(S, key) {

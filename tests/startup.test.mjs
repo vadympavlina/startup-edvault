@@ -560,3 +560,14 @@ test('фізичний формат: локація, години й запас 
   const S = newGame({ idea: 'homework', seed: 3 }); S.s.product.launched = true; for (let w = 0; w < 5; w++) smartWeek(S);
   P.phys(S).stock = 0; P.phys(S).incoming = 0; smartWeek(S); const r = P.physicalWeek(S); assert.ok(r.lost >= 0 && r.sold === 0, 'порожній склад: нічого не продано');
 });
+
+test('кризи: кожна подія гри має характер, а місто знає свій настрій', async () => {
+  const { CR, crisisOf, activeCrises, cityMood, survived } = await import('../startupsim/js/crises.js');
+  const { EVENTS } = await import('../startupsim/js/sim.js');
+  if (EVENTS) for (const id of Object.keys(EVENTS)) if (!['form', 'burnout'].includes(id)) assert.ok(CR[id], `подія «${id}» без характеру в crises.js`);
+  const S = newGame({ idea: 'homework', seed: 5 }); S.s.product.launched = true;
+  assert.equal(cityMood(S), '');
+  S.trigger('competitor'); assert.equal(cityMood(S), 'bad'); assert.equal(activeCrises(S)[0].at, 'rival');
+  const m = S.s.inbox.find(x => x.ev === 'competitor'); S.choose(m.id, 0); assert.equal(cityMood(S), ''); assert.equal(survived(S), 1);
+  S.trigger('viral'); assert.equal(cityMood(S), 'good'); assert.equal(crisisOf({ ev: 'nope' }).t, 'Лист');
+});

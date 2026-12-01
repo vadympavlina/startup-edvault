@@ -4,6 +4,7 @@
 // Малює canvas; цикл анімації зупиняється сам, коли полотно зникає зі сторінки.
 import { esc } from './ui.js';
 import { plural } from './sim.js';
+import { activeCrises, cityMood } from './crises.js';
 
 const W = 960, H = 600, N = 10, TW = 84, TH = 42, OX = 480, OY = 84, SLAB = 22;
 const px = (i, j) => [OX + (i - j) * TW / 2, OY + (i + j) * TH / 2];
@@ -22,6 +23,7 @@ const SPOT = {
   srv: { n: 'Сервери', d: 'Інфраструктура для великої кількості клієнтів.', c: '#2f8f83', at: [7, 3], go: 'product' },
   mkt: { n: 'Маркетинг', d: 'Реклама, блогери й продажі приводять клієнтів.', c: '#e8833a', at: [6, 7], go: 'marketing' },
   sup: { n: 'Підтримка', d: 'Люди, що відповідають клієнтам.', c: '#1f9d6a', at: [8, 7], go: 'team' },
+  rival: { n: 'Конкурент', d: 'Хтось робить схоже й теж бореться за клієнтів.', c: '#8a3a3a', at: [1, 8], go: 'marketing' },
 };
 // фізичний формат: ті самі місця, інші будівлі й назви
 const PH = {
@@ -54,10 +56,12 @@ export function cityPlan(S) {
   if (phys || S.hasFlag?.('infra') || S.activeUsers() > 2000) out.push({ k: 'srv', h: phys ? 44 : 56 });
   out.push({ k: 'mkt', h: 48 + Math.min(3, mktN + (ads > 0 ? 1 : 0)) * 6 });
   if (cnt('support') || (phys && (S.s.phys?.incoming || 0) > 0)) out.push({ k: 'sup', h: 44 });
+  const strength = Math.min(1, S.compOf ? S.compOf(s.target) : 0), top = [...(S.I.competitors || [])].sort((a, b) => (b.seg?.[s.target] || 0) - (a.seg?.[s.target] || 0))[0];
+  out.push({ k: 'rival', h: 40 + Math.round(strength * 50), lab: top ? top.t : 'Конкурент', strength });
   return out;
 }
 
-const C = { fmt: 'online', raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], cars: [], carAcc: 0, pend: false };
+const C = { fmt: 'online', raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], cars: [], carAcc: 0, pend: false, crises: [], mood: '', rain: [], leave: [], leaveAcc: 0 };
 export function cityCelebrate() { // конфеті над містом: щойно виконана місія чи готова функція
   for (let i = 0; i < 60; i++) pt({ type: 'conf', x: 120 + Math.random() * 720, y: -10, vx: (Math.random() - .5) * 60, vy: 60 + Math.random() * 120, g: 40, ttl: 2.4, col: ['#ff8fa3', '#6aa8ff', '#ffd34d', '#2fb97a', '#b79bff'][i % 5] });
   C.flash = 1;
@@ -200,7 +204,13 @@ function roofP(b, g, top) {
   if (b.k === 'sup') { cx.fillStyle = '#b9a07a'; cx.fillRect(x - 7, y - 8, 14, 10); cx.strokeStyle = '#8a6d3a'; cx.strokeRect(x - 7, y - 8, 14, 10); cx.beginPath(); cx.moveTo(x, y - 8); cx.lineTo(x, y + 2); cx.stroke(); return true; }
   return false;
 }
+function roofR(b, g, top) {
+  const [x, y] = top;
+  cx.fillStyle = '#e9ecf3'; cx.fillRect(x - 1.2, y - 24, 2.4, 24); poly([[x + 1.2, y - 24], [x + 16 + Math.sin(C.t * 3) * 2, y - 20], [x + 1.2, y - 14]], '#c0392b');
+  poly([[x - 16, y - 4], [x + 16, y + 10], [x + 16, y + 3], [x - 16, y - 11]], '#3a1f1f'); cx.fillStyle = '#ffd34d'; cx.font = 'bold 9px system-ui'; cx.textAlign = 'center'; cx.fillText('АКЦІЯ', x, y + 3);
+}
 function roof(b, g, top, nf) {
+  if (b.k === 'rival') return roofR(b, g, top);
   if (C.fmt === 'physical' && roofP(b, g, top)) return;
   const [x, y] = top, t = C.t;
   if (b.k === 'hq') { cx.fillStyle = '#e9ecf3'; cx.fillRect(x - 1.2, y - 26, 2.4, 26); poly([[x + 1.2, y - 26], [x + 15 + Math.sin(t * 4) * 1.5, y - 23], [x + 1.2, y - 17]], '#e8c93a'); }
@@ -235,10 +245,11 @@ function building(b, grow, nf) {
   label(b, top[0], top[1] - (b.k === 'app' ? 46 : b.k === 'hq' ? 44 : b.k === 'mkt' ? 46 : 34), col);
 }
 function label(b, x, y, col) {
-  const sp = SP(b.k), lab = b.k === 'hq' && b.lab ? b.lab.slice(0, 22) : sp.n + (b.build ? ' (скоро)' : '');
+  const sp = SP(b.k), lab = (b.k === 'hq' || b.k === 'rival') && b.lab ? (b.lab.length > 22 ? b.lab.slice(0, 21) + '…' : b.lab) : sp.n + (b.build ? ' (скоро)' : '');
   cx.font = '600 11px system-ui, sans-serif'; const w = cx.measureText(lab).width + 16;
   cx.globalAlpha = C.hov === b.k ? 1 : .92; cx.fillStyle = '#fff'; rr(x - w / 2, y - 10, w, 20, 10); cx.fill(); cx.strokeStyle = col || sp.c; cx.lineWidth = 1.6; cx.stroke(); cx.lineWidth = 1;
   cx.fillStyle = '#1d2330'; cx.textAlign = 'center'; cx.fillText(lab, x, y + 4); cx.globalAlpha = 1;
+  const cr = C.crises.find(c => c.at === b.k); if (cr) { const bx = x - w / 2 - 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = cr.tone === 'good' ? '#1f9d6a' : '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
   if (b.k === 'hq' && C.L && C.pend) { const bx = x + w / 2 + 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
 }
 function car(c) { const g = geo(c.i, c.j, 9, 15); prism(g, c.col, 0); poly([lf(g, .2, 9), lf(g, .8, 9), lf(g, .8, 12), lf(g, .2, 12)], 'rgba(255,255,255,.6)'); }
@@ -272,18 +283,24 @@ function drawWarn(S) {
 function draw() {
   const cv = C.cv; if (!cv || !cv.isConnected) return;
   cx = cv.getContext('2d'); const nf = nfOf(C.hour), dk = dusk(C.hour), plan = C.plan, S = C.S;
-  C.pend = S.s.inbox.some(m => m.choices && m.chosen == null && m.until === S.s.week);
+  C.pend = S.s.inbox.some(m => m.choices && m.chosen == null && m.until === S.s.week); C.crises = activeCrises(S); C.mood = cityMood(S);
   sky(nf, dk);
   cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
   cx.fillStyle = 'rgba(0,0,0,.09)'; cx.beginPath(); cx.ellipse(OX, OY + N * TH + SLAB + 120, 330, 20, 0, 0, 7); cx.fill();
   island(nf);
   for (let s = 0; s < 2 * N - 1; s++) for (let i = 0; i < N; i++) { const j = s - i; if (j < 0 || j >= N) continue; const [x, y] = px(i, j); tile(i, j, x, y); }
   if (C.fmt !== 'physical') C.pk.forEach(p => { p.tr.forEach((q, k) => { const [x, y] = px(q[0], q[1]); cx.globalAlpha = (k + 1) / p.tr.length * .5; cx.fillStyle = '#3d5afe'; cx.beginPath(); cx.arc(x, y + TH / 2, 2.8, 0, 7); cx.fill(); }); cx.globalAlpha = 1; const [x, y] = px(p.i, p.j); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y + TH / 2, 4.6, 0, 7); cx.fill(); cx.fillStyle = '#3d5afe'; cx.beginPath(); cx.arc(x, y + TH / 2, 3.2, 0, 7); cx.fill(); });
-  const items = []; if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: SP(b.k).at[0] + SP(b.k).at[1], b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => items.push({ z: o.i + o.j + .02, o })); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
+  const items = []; if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: SP(b.k).at[0] + SP(b.k).at[1], b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => items.push({ z: o.i + o.j + .02, o })); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
   items.sort((a, b) => a.z - b.z);
   items.forEach(it => { if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(it.b.k) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else lamp(it.l, nf); });
   drawP(); cx.restore();
   cx.globalCompositeOperation = 'multiply'; cx.fillStyle = mix(mix('#ffffff', '#ffd2ad', dk * .9), '#8d91a3', nf); cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over';
+  if (C.mood === 'bad') {
+    cx.fillStyle = 'rgba(40,45,70,.22)'; cx.fillRect(0, 0, W, H);
+    cx.strokeStyle = 'rgba(200,215,255,.55)'; cx.lineWidth = 1.2; cx.beginPath();
+    for (let k = 0; k < 90; k++) { const x = (rnd(k, 3) * W + C.t * 40) % W, y = (rnd(k, 4) * H + C.t * 420 * (.6 + rnd(k, 5) * .6)) % H; cx.moveTo(x, y); cx.lineTo(x - 4, y + 12); } cx.stroke(); cx.lineWidth = 1;
+    const v = cx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); v.addColorStop(0, 'rgba(214,69,69,0)'); v.addColorStop(1, `rgba(214,69,69,${.18 + .08 * Math.sin(C.t * 4)})`); cx.fillStyle = v; cx.fillRect(0, 0, W, H);
+  } else if (C.mood === 'good') { const g = cx.createLinearGradient(0, 0, W, H); g.addColorStop(0, 'rgba(255,230,150,.22)'); g.addColorStop(1, 'rgba(255,230,150,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H); }
   if (C.flash > 0) { cx.fillStyle = `rgba(255,255,255,${C.flash * .35})`; cx.fillRect(0, 0, W, H); C.flash = Math.max(0, C.flash - .03); }
   if (nf > .05) {
     cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5); cx.globalCompositeOperation = 'lighter';
@@ -295,6 +312,10 @@ function draw() {
 }
 
 const PCOL = ['#3d5afe', '#e8833a', '#1f9d6a', '#c0508f', '#6a5acd', '#2aa3b8'], HR = ['#2b2118', '#5a3a22', '#c9a24a', '#1d2330'];
+function spawnLeave() {
+  const path = [[5, 5], [4, 5], [3, 5], [2, 5], [1, 5], [1, 6], [1, 7], [1, 8]];
+  C.leave.push({ path, k: 0, t: 0, i: 5, j: 5, col: '#8d94a3', hair: '#444', ph: Math.random() * 6, spd: 1.2 + Math.random() * .3 });
+}
 function spawn() {
   const S = C.S, last = S.s.last, vis = Object.entries(last?.visits || {}).filter(([k, v]) => CHC[k] && v > 0), tot = vis.reduce((a, [, v]) => a + v, 0);
   let col = PCOL[Math.floor(Math.random() * PCOL.length)]; if (tot) { let r = Math.random() * tot; for (const [k, v] of vis) { r -= v; if (r <= 0) { col = CHC[k]; break; } } }
@@ -318,6 +339,9 @@ function step(d) {
   C.acc += d * (launched ? clamp(.25 + vt / 120, .25, 2.4) : 0); while (C.acc >= 1 && C.people.length < 40) { C.acc--; spawn(); } C.acc = Math.min(C.acc, 1);
   const ph = C.fmt === 'physical', incoming = ph && (S.s.phys?.incoming || 0) > 0;
   C.pkAcc += d * (ph ? (incoming ? .5 : .06) : hasSrv ? 1.1 : 0); while (C.pkAcc >= 1) { C.pkAcc--; C.pk.push(ph ? { path: [[9, 5], [8, 5], [7, 5], [6, 5], [5, 5], [4, 5], [4, 4]], k: 0, t: 0, i: 9, j: 5, tr: [] } : { path: [[7, 3], [7, 4], [7, 5], [6, 5], [5, 5], [4, 5], [4, 4]], k: 0, t: 0, i: 7, j: 3, tr: [] }); }
+  const rv = C.plan.find(b => b.k === 'rival'), rs = rv?.strength || 0;
+  C.leaveAcc += d * rs * .5; while (C.leaveAcc >= 1 && C.leave.length < 8) { C.leaveAcc--; spawnLeave(); } C.leaveAcc = Math.min(C.leaveAcc, 1);
+  C.leave.forEach(p => mv(p, d, p.spd)); C.leave = C.leave.filter(p => p.k < p.path.length - 1);
   C.people.forEach(p => mv(p, d, p.spd));
   C.people = C.people.filter(p => { if (p.k >= p.path.length - 1) { if ((hist?.rev || 0) > 0) { const [x, y] = px(4, 4); pt({ type: 'coin', x, y: y - 60, vy: -34, ttl: 1.2 }); for (let q = 0; q < 4; q++) pt({ type: 'spark', x, y: y - 20, vx: (Math.random() - .5) * 50, vy: -20 - Math.random() * 30, g: 60, ttl: .8, col: '#9fb2ff' }); } return false; } return true; });
   C.pk.forEach(p => { p.tr.push([p.i, p.j]); if (p.tr.length > 7) p.tr.shift(); mv(p, d, 3.2); }); C.pk = C.pk.filter(p => p.k < p.path.length - 1);

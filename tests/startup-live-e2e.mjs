@@ -110,6 +110,22 @@ await step('місії: картка з прогресом, виконана м�
   assert.notEqual(before, await p.evaluate(() => JSON.stringify(window.Startup.sim.s.flags.missions)), 'стан місій змінився');
 });
 
+await step('кризи й конкурент: лист-криза відкриває штаб з тегом, конкурент є в місті, знижка ціни працює', async () => {
+  await p.evaluate(() => { const S = window.Startup.sim; S.s.inbox.filter(m => m.choices && m.chosen == null).forEach(m => { m.chosen = 0; }); S.s.product.launched = true; S.trigger('competitor'); S.s.inbox.filter(m => m.choices && m.chosen == null).forEach(m => { m.until = S.s.week; }); window.Startup.C.render(); });
+  assert.match(await p.locator('canvas.lv-city').getAttribute('data-b'), /rival/, 'конкурент є в місті');
+  await p.click('[data-act="liveToggle"]');
+  await p.waitForSelector('.lv .cb');
+  const tg = await p.locator('.cb .cb-tag').allInnerTexts(); assert.ok(tg.some(t => /Криза: Конкурент/i.test(t)), 'тег кризи: ' + JSON.stringify(tg));
+  assert.equal(await p.locator('.cb .cb-l.cb-bad').count() >= 1, true, 'картка кризи підсвічена');
+  assert.match(await p.locator('#lv-note').innerText(), /лист/i, 'пояснення зупинки лишається');
+  const choose = p.locator('.cb [data-act="choose"]').first(); await choose.click();
+  assert.equal(await p.evaluate(() => window.Startup.sim.s.inbox.every(m => !m.choices || m.chosen != null)), true, 'рішення ухвалено з картки');
+  await p.locator('.lv .sr-only button[data-k="rival"]').first().evaluate(b => b.click()); await p.waitForSelector('.cb [data-act="bpCut"]');
+  const k = await p.evaluate(() => window.Startup.sim.s.target), p0 = await p.evaluate(k => window.Startup.sim.s.price[k], k);
+  if (p0 > 0 && await p.evaluate(() => window.Startup.sim.s.model) !== 'free') { await p.click('.cb [data-act="bpCut"]'); assert.ok(await p.evaluate(k => window.Startup.sim.s.price[k], k) < p0, 'ціна знижена'); }
+  assert.ok(await p.locator('.cb .cb-f').count() >= 1 || await p.locator('.cb .cb-i').count() >= 1, 'показано, хто конкурує');
+});
+
 assert.deepEqual(errors, [], 'помилки консолі: ' + errors.join('; '));
 await browser.close(); server.close();
 console.log('готово');

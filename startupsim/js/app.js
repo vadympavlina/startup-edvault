@@ -38,6 +38,7 @@ import './ex10.js';
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
 const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; render(); }, bpClose: () => { LV().panel = ''; render(); },
+  bpCut: () => { const k = S.s.target; if (S.s.price[k] > 0) { S.setPrice(k, S.s.price[k] * .9); toast('Ціну знижено на 10%.', 'good'); save(); render(); } },
   phLoc: (_, el) => { setLoc(S, el.dataset.k); save(); render(); }, phOpen: (_, el) => { setOpen(S, el.dataset.k); save(); render(); }, phSup: (_, el) => { setSup(S, el.dataset.k); save(); render(); },
   phOrder: (_, el) => { const r = order(S, +el.dataset.n); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); }, phSecond: () => { const r = openSecond(S); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); } };
 const INS = { ...coreIns, ...marketIns, ...moneyIns, ...peopleIns };
@@ -313,7 +314,7 @@ document.addEventListener('city-go', e => { if (S && e.detail) { LV().panel = e.
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S && ui.live?.panel && !document.querySelector('.md-back')) { ui.live.panel = ''; render(); } });
 const lvPaint = () => { const root = document.querySelector('.lv'); if (root && S) paintLive(root, S, LV()); };
 function lvReset() { clearInterval(lvTimer); lvTimer = null; lvBusy = false; }
-function lvStop(note = '', go = '') { clearInterval(lvTimer); lvTimer = null; const L = LV(); L.run = 'pause'; L.kind = ''; L.left = 0; L.note = note; L.noteGo = go; lvPaint(); topbar(); }
+function lvStop(note = '', go = '') { clearInterval(lvTimer); lvTimer = null; const L = LV(); L.run = 'pause'; L.kind = ''; L.left = 0; L.note = note; L.noteGo = go; if (go === 'inbox' && pendingLetters(S).length) { L.panel = 'hq'; render(); lvPaint(); } else lvPaint(); topbar(); } // лист, що чекає рішення: одразу відкриваємо штаб з картками вибору
 function lvRun(kind, ticks, ms) {
   clearInterval(lvTimer); const L = LV(); L.run = kind === 'play' ? 'play' : 'ff'; L.kind = kind; L.left = ticks; L.reps = []; L.note = ''; L.noteGo = ''; L.from = { cash: S.s.cash, users: S.activeUsers() };
   lvTimer = setInterval(lvTick, ms); lvPaint(); topbar();
