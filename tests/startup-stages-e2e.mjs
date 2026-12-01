@@ -20,11 +20,11 @@ async function start(page = p) {
 }
 await start();
 
-await step('маршрут: дев’ять етапів, закриті не відкриваються, аркуш показує справи й прогрес', async () => {
-  assert.equal(await p.locator('.rail .rs').count(), 9);
+await step('маршрут: десять етапів, закриті не відкриваються, аркуш показує справи й прогрес', async () => {
+  assert.equal(await p.locator('.rail .rs').count(), 10);
   assert.equal(await p.locator('.rail button.rs').count(), 1, 'зараз відкритий лише перший етап');
-  assert.equal(await p.locator('.rail .rs.lock').count(), 8, 'решту ще закрито');
-  assert.match(await p.locator('.ws .k').innerText(), /Етап 1 з 9/i);
+  assert.equal(await p.locator('.rail .rs.lock').count(), 9, 'решту ще закрито');
+  assert.match(await p.locator('.ws .k').innerText(), /Етап 1 з 10/i);
   assert.equal(await p.locator('.ws > .steps > .step').count(), 5);
   assert.match(await p.locator('.ws-prog small').innerText(), /0 з 5/);
   assert.match(await p.locator('.ws-next').innerText(), /етап 2 «Аудиторія й бренд»/);
@@ -97,7 +97,7 @@ await step('що болить клієнтам: болі з оцінками, с
 });
 
 await step('канали: клітинки календаря перемикаються, підсумок рахується', async () => {
-  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.C.render(); });
+  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.C.render(); });
   await go('ex-channels');
   await p.click('.sbtn[data-v="social"]'); await p.click('.sbtn[data-v="ads"]'); await p.click('.sbtn[data-v="flyers"]');
   assert.equal(await p.locator('.cal tbody tr').count(), 3);
@@ -161,13 +161,13 @@ await step('перший етап пройдено: відкривається �
   await p.waitForSelector('.md', { state: 'detached' });
   assert.match(await p.locator('.rail .rs.cur').innerText(), /Аудиторія й бренд/);
   assert.equal(await p.locator('.rail .rs.done').count(), 1);
-  assert.match(await p.locator('.ws .k').innerText(), /Етап 2 з 9/i, 'аркуш завжди показує поточний етап');
+  assert.match(await p.locator('.ws .k').innerText(), /Етап 2 з 10/i, 'аркуш завжди показує поточний етап');
   assert.match(await p.locator('.ws h1').innerText(), /Визначте, кому продаєте/);
   assert.equal(await p.locator('.ws > .steps > .step').count(), 4);
   await p.click('.tab[data-k="market"]');
   assert.equal(await p.locator('.st-it.locked[data-to="brand"]').count(), 0, 'бренд відкрито');
   // смужка етапу на інших сторінках
-  assert.match(await p.locator('.stbar').innerText(), /Етап 2 з 9/);
+  assert.match(await p.locator('.stbar').innerText(), /Етап 2 з 10/);
   await p.click('.stbar'); await p.waitForSelector('#main .ws');
 });
 
@@ -176,7 +176,7 @@ await step('до пройдених етапів можна повертатис
   assert.equal(await p.locator('.rail button.rs').count(), 2, 'відкриті два етапи: обидва клікаються');
   await p.click('.rail button.rs:nth-child(1), .rail li:nth-child(1) button.rs');
   await p.waitForSelector('.ws .k');
-  assert.match(await p.locator('.ws .k').innerText(), /Етап 1 з 9[\s\S]*пройдено[\s\S]*попередній етап/i, 'показано перший етап');
+  assert.match(await p.locator('.ws .k').innerText(), /Етап 1 з 10[\s\S]*пройдено[\s\S]*попередній етап/i, 'показано перший етап');
   assert.match(await p.locator('.ws h1').innerText(), /Оберіть нішу/);
   assert.equal(await p.locator('.ws-opt[open]').count(), 1, 'додаткові завдання розгорнуто');
   assert.match(await p.locator('.ws-next').first().innerText(), /Етап пройдено/);
@@ -186,16 +186,16 @@ await step('до пройдених етапів можна повертатис
   await p.waitForSelector('.ex[data-ex-root="interview"]');
   await p.click('.ex-btns [data-act="exBack"]');
   await p.waitForSelector('#main .ws');
-  assert.match(await p.locator('.ws .k').innerText(), /Етап 1 з 9/i, 'після додаткового завдання лишаємось на етапі 1: ' + await p.locator('.ws .k').innerText() + ' ui=' + await p.evaluate(() => window.Startup.C.ui.stage));
+  assert.match(await p.locator('.ws .k').innerText(), /Етап 1 з 10/i, 'після додаткового завдання лишаємось на етапі 1: ' + await p.locator('.ws .k').innerText() + ' ui=' + await p.evaluate(() => window.Startup.C.ui.stage));
   assert.equal(await p.locator('.rail .rs.sel').count(), 1);
   assert.match(await p.locator('.rail .rs.sel').innerText(), /Ніша й продукт/);
   await p.click('.ws-next >> text=До етапу 2'); await p.waitForSelector('#main .ws');
-  assert.match(await p.locator('.ws .k').innerText(), /Етап 2 з 9/i, 'повернулись до поточного');
+  assert.match(await p.locator('.ws .k').innerText(), /Етап 2 з 10/i, 'повернулись до поточного');
   assert.doesNotMatch(await p.locator('.ws .k').innerText(), /попередній/i);
 });
 
 await step('вправа: «Що зробити» показує кроки сторінки й веде до потрібного розділу', async () => {
-  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; });
+  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; });
   await go('ex-swot'); await p.waitForSelector('.ex[data-ex-root="swot"]');
   assert.equal(await p.locator('.ex-steps li').count(), 3, 'три кроки вправи');
   assert.match(await p.locator('.ex-steps').innerText(), /Розкладіть усі підказки[\s\S]*щонайменше два пункти[\s\S]*дві дії/);
@@ -223,7 +223,7 @@ await step('інтерв’ю з клієнтом у грі: ім’я того 
 });
 
 await step('етап 4 простіше й цікавіше: гра «вгадайте беззбитковість», 20 відвідувачів у ціні, головні повзунки фінплану, собівартість в асортименті сама', async () => {
-  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; });
+  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; });
   await go('ex-costs'); await p.waitForSelector('[data-live] [data-act="ex"][data-do="reveal"]');
   assert.equal(await p.locator('.xadd').count(), 0, 'форми додавання статті прибрано');
   assert.match(await p.locator('[data-live]').innerText(), /Вгадайте/);
@@ -255,7 +255,7 @@ await step('телефон: усі сторінки вправ без гориз
   const m = await newPage(await browser.newContext({ viewport: { width: 390, height: 844 } }), errors);
   m.setDefaultTimeout(10000);
   await start(m);
-  await m.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.C.render(); });
+  await m.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.C.render(); });
   assert.equal(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'головна');
   const rail = await m.locator('.rail').boundingBox(), ws = await m.locator('.ws').boundingBox();
   assert.ok(rail.y < ws.y, 'маршрут над аркушем');
@@ -272,7 +272,7 @@ await step('телефон: усі сторінки вправ без гориз
 });
 
 await step('неймінг: завершення вправи міняє назву компанії в грі й шапці', async () => {
-  await p.evaluate(() => { const S = window.Startup.sim; S.s.flags.st9 = 8; S.s.company.name = 'Стара'; window.Startup.C.go('ex-naming'); });
+  await p.evaluate(() => { const S = window.Startup.sim; S.s.flags.st9 = 9; S.s.company.name = 'Стара'; window.Startup.C.go('ex-naming'); });
   await p.waitForSelector('.namegrid .nm');
   for (let i = 0; i < 3; i++) await p.locator('.namegrid .nm').nth(i).click();
   await p.click('[data-act="ex"][data-do="poll"]');
@@ -286,7 +286,7 @@ await step('неймінг: завершення вправи міняє наз�
 
 await step('чек-листи в самій вправі оновлюються одразу під час введення, фокус лишається', async () => {
   for (const id of ['pr', 'brandvoice']) {
-    await p.evaluate(id => { window.Startup.sim.s.flags.st9 = 8; window.Startup.C.go('ex-' + id); }, id);
+    await p.evaluate(id => { window.Startup.sim.s.flags.st9 = 9; window.Startup.C.go('ex-' + id); }, id);
     await p.waitForSelector('.ex-body .x-checks');
     const ok = () => p.locator('.ex-body .x-checks li.ok').count(), before = await ok();
     const inp = p.locator('.ex-body input[type=text][data-exi], .ex-body textarea[data-exi]').first();

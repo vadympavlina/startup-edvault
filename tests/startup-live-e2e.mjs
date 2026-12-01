@@ -10,7 +10,7 @@ const S = () => p.evaluate(() => JSON.parse(JSON.stringify(window.Startup.sim.s)
 await p.goto(server.url + '/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('.wizard');
 await p.click('[data-w="next"]'); await p.click('[data-w="next"]'); await p.fill('[data-w="name"]', 'Марта'); await p.fill('[data-w="company"]', 'Записатись'); await p.click('[data-w="next"]');
 await p.waitForSelector('#main .ws');
-await p.evaluate(() => { const s = window.Startup.sim.s; s.flags.simStarted = true; s.flags.st9 = 8; s.company.form = 'fop'; window.Startup.C.render(); });
+await p.evaluate(() => { const s = window.Startup.sim.s; s.flags.simStarted = true; s.flags.st9 = 9; s.company.form = 'fop'; window.Startup.C.render(); });
 
 async function until(p, fn, arg, timeout = 15000) {
   const t0 = Date.now();

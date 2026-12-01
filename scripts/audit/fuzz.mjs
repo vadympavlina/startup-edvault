@@ -1,6 +1,6 @@
 // Надійність: випадково пошкоджуємо поля збереження й дивимось, чи відмальовування падає. npm run audit:fuzz (код виходу 1, якщо є падіння)
 const R = new URL('../../startupsim/js/', import.meta.url).href;
-for (const m of ['ex1','ex-need','ex-start','ex1b','ex-aud','ex-brand','ex-bbook','ex2','ex3','ex3b','ex4','ex5','ex6','ex7','ex8','ex9']) await import(R + m + '.js');
+for (const m of ['ex1','ex-need','ex-start','ex1b','ex-aud','ex-brand','ex-bbook','ex2','ex3','ex3b','ex4','ex5','ex6','ex7','ex8','ex9', 'ex10']) await import(R + m + '.js');
 const { newGame, okState, Sim } = await import(R + 'sim.js');
 const { exAll, exPage, X } = await import(R + 'ex-core.js');
 const { coreViews } = await import(R + 'v-core.js'), { marketViews } = await import(R + 'v-market.js'), { moneyViews } = await import(R + 'v-money.js'), { peopleViews } = await import(R + 'v-people.js');

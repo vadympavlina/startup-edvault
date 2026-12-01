@@ -9,7 +9,7 @@ const plural = (n, a, b, c) => { const m = n % 100, k = m % 10; return m > 10 &&
 // який етап показано: обраний вручну (лише з уже відкритих) або поточний
 export const shownStage = (ui, info) => (Number.isInteger(ui.stage) && ui.stage >= 0 && ui.stage <= info.reached ? ui.stage : info.cur);
 
-// ліворуч: дев'ять етапів вертикальним маршрутом. Відкриті етапи можна переглядати й повертатися до них
+// ліворуч: десять етапів вертикальним маршрутом. Відкриті етапи можна переглядати й повертатися до них
 export function stageRail(S, ui, info) {
   const sel = shownStage(ui, info);
   const row = (st, i) => {

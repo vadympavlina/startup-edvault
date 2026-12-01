@@ -5,7 +5,7 @@ import { esc, term, modal, toast, fill, failCard } from './ui.js';
 import { aiPrompts, AI_TIPS } from './ai.js';
 import { icon } from './icons.js';
 
-export const STAGE_T = ['Ніша й продукт', 'Аудиторія й бренд', 'Позиціонування', 'Ціна й гроші', 'Гроші на старт', 'Просування', 'Команда', 'Фриланс', 'Платежі й капітал'];
+export const STAGE_T = ['Ніша й продукт', 'Аудиторія й бренд', 'Позиціонування', 'Ціна й гроші', 'Гроші на старт', 'Просування', 'Команда', 'Фриланс', 'Платежі й капітал', 'Право й захист'];
 
 export const EX = {};
 export const reg = (...defs) => defs.forEach(d => { if (d.neo && !d.intro) d.intro = d.neo.about; EX[d.id] = d; });

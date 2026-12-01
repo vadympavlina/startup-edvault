@@ -114,6 +114,7 @@ export function repairState(s) {
   if (s.landing.test != null && !isObj(s.landing.test)) s.landing.test = null;
   dflt(s.stock, { units: 0, orders: [] });
   dflt(s.deck, { slides: [], honest: true });
+  if (Array.isArray(s.deck.slides)) s.deck.slides = s.deck.slides.filter(k => typeof k === 'string' && SLIDES[k]); // неіснуючі слайди з пошкодженого файлу не ламають розділ «Інвестори»
   for (const k of ['cash', 'week', 'seq', 'rs', 'unitCost', 'talks', 'ledgerExtra', 'ledgerIn', 'gigsDone', 'gigIncome']) if (k in s || k === 'seq') s[k] = fin(s[k], k === 'seq' ? 1 : 0);
   if (!fin(s.seq) || s.seq < 1) s.seq = 1;
   for (const f of ['energy', 'burnout']) s.founder[f] = fin(s.founder[f], f === 'energy' ? 100 : 0);

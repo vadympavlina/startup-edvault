@@ -1,4 +1,4 @@
-// Усі 52 вправи мають однакове оформлення: одне пояснення «Про що це» і смужку кроків, що реагує на заповнення.
+// Усі 58 вправи мають однакове оформлення: одне пояснення «Про що це» і смужку кроків, що реагує на заповнення.
 //   node tests/startup-neo-e2e.mjs
 import assert from 'node:assert/strict';
 import { startServer, launch, newPage, step } from './_harness.mjs';
@@ -9,11 +9,11 @@ const p = await newPage(ctx, errors); p.setDefaultTimeout(10000);
 await p.goto(server.url + '/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('.wizard');
 await p.click('[data-w="next"]'); await p.click('[data-w="next"]'); await p.fill('[data-w="name"]', 'Марта'); await p.fill('[data-w="company"]', 'Записатись'); await p.click('[data-w="next"]');
 await p.waitForSelector('#main .ws');
-await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.sim.s.flags.simStarted = true; });
+await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.sim.s.flags.simStarted = true; });
 
 await step('усі вправи: «Про що це», кроки, без старої шапки', async () => {
   const ids = await p.evaluate(async () => (await import('/startupsim/js/ex-core.js')).exAll().map(e => e.id));
-  assert.equal(ids.length, 52);
+  assert.equal(ids.length, 58);
   const bad = [];
   for (const id of ids) {
     await p.evaluate(v => window.Startup.C.go(v), 'ex-' + id); await p.waitForSelector(`.ex[data-ex-root="${id}"]`);

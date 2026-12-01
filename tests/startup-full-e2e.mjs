@@ -20,7 +20,7 @@ for (const idea of ideas) {
   };
   // 1. усі вправи: заповнення й завершення кнопкою
   const ids = await p.evaluate(async () => { const m = await import('/startupsim/js/ex-core.js'); return m.exAll().map(e => [e.id, e.stage]); });
-  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.C.render(); });
+  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.C.render(); });
   let done = 0;
   for (const [id] of ids) {
     const res = await p.evaluate(async id => {

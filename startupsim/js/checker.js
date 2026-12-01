@@ -12,7 +12,7 @@ import { esc, logo, fill } from './ui.js';
 import { SUMM } from './v-stages.js';
 import { isZip, readZip } from './zip.js';
 import './ex1.js'; import './ex-need.js'; import './ex-start.js'; import './ex1b.js'; import './ex-aud.js'; import './ex-brand.js'; import './ex-bbook.js';
-import './ex2.js'; import './ex3.js'; import './ex3b.js'; import './ex4.js'; import './ex5.js'; import './ex6.js'; import './ex7.js'; import './ex8.js'; import './ex9.js';
+import './ex2.js'; import './ex3.js'; import './ex3b.js'; import './ex4.js'; import './ex5.js'; import './ex6.js'; import './ex7.js'; import './ex8.js'; import './ex9.js'; import './ex10.js';
 
 const $ = id => document.getElementById(id), main = $('main'), tools = $('tools');
 // список учнів: кожен — { res, S, key }. Відкрити можна кілька файлів одразу (клас)

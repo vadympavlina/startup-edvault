@@ -10,7 +10,7 @@ await p.goto(server.url + '/'); await p.evaluate(() => localStorage.clear()); by
 const nav = Date.now(); await p.reload(); await p.waitForSelector('.wizard'); const loadMs = Date.now() - nav;
 const timing = await p.evaluate(() => { const n = performance.getEntriesByType('navigation')[0], paint = performance.getEntriesByType('paint').map(x => [x.name, Math.round(x.startTime)]); return { dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd), paint, res: performance.getEntriesByType('resource').length }; });
 await p.click('[data-w="next"]'); await p.click('[data-w="next"]'); await p.fill('[data-w="name"]', 'Марта'); await p.fill('[data-w="company"]', 'Записатись'); await p.click('[data-w="next"]'); await p.waitForSelector('#main .ws');
-await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.C.render(); });
+await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.C.render(); });
 const views = await p.evaluate(async () => { const m = await import('/startupsim/js/ex-core.js'); return ['dash','inbox','customers','plan','product','brand','marketing','promo','pricing','finance','payments','investors','invest','team','freelance','help','report', ...m.exAll().map(e => 'ex-' + e.id)]; });
 const times = await p.evaluate(async views => { const out = []; for (const v of views) { const t = performance.now(); window.Startup.C.go(v); await new Promise(r => requestAnimationFrame(r)); out.push([v, +(performance.now() - t).toFixed(1)]); } return out; }, views);
 times.sort((a, b) => b[1] - a[1]);

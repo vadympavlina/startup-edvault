@@ -4,7 +4,7 @@ const server = await startServer(), b = await launch(), errors = [];
 const p = await newPage(await b.newContext({ viewport: { width: 1366, height: 900 } }), errors); p.setDefaultTimeout(10000);
 await p.goto(server.url + '/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('.wizard');
 await p.click('[data-w="next"]'); await p.click('[data-w="next"]'); await p.fill('[data-w="name"]', 'Марта'); await p.fill('[data-w="company"]', 'Записатись'); await p.click('[data-w="next"]'); await p.waitForSelector('#main .ws');
-await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.C.render(); window.Startup.C.go('dash'); });
+await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.C.render(); window.Startup.C.go('dash'); });
 // 1. розміри цілей натискання
 const small = await p.evaluate(() => { const out = {}; for (const el of document.querySelectorAll('button, a[href], [role=button], input[type=checkbox], input[type=radio], select')) { const r = el.getBoundingClientRect(); if (!r.width || el.closest('[hidden]')) continue; if (r.width < 44 || r.height < 44) { const k = (el.className || el.tagName).toString().split(' ')[0]; out[k] = (out[k] || 0) + 1; } } return out; });
 console.log('цілі <44px (головна):', JSON.stringify(small));

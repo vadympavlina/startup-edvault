@@ -17,7 +17,7 @@ await g.click('[data-w="next"]'); await g.waitForSelector('#main .ws').catch(() 
 const text = await g.evaluate(async () => {
   const S = window.Startup.sim, { serializeGame } = await import('/startupsim/js/file.js');
   S.s.ex = { d: {}, done: { niche: { w: 0, s: 2 } } }; (await import('/startupsim/js/ex-core.js')).X(S, 'niche').why = 'Люди довго шукають майстра';
-  S.s.flags.st9 = 8;
+  S.s.flags.st9 = 9;
   S.s.interviews = [{ w: 0, name: 'Оксана', who: 'власниця салону', seg: Object.keys(S.s.know)[0], log: [{ q: 'Як ви зараз ведете записи?', a: 'У зошиті, часто плутаю.' }], bad: 0 }];
   return serializeGame(S, { view: 'dash' });
 });

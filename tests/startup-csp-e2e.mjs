@@ -12,7 +12,7 @@ await p.goto(server.url + '/'); await p.evaluate(() => localStorage.clear()); aw
 await step('звичайна гра не порушує політику: майстер, екрани, вправи, підказки ШІ, файл, логотип із фото', async () => {
   await p.click('[data-w="next"]'); await p.click('[data-w="next"]'); await p.fill('[data-w="name"]', 'Марта'); await p.fill('[data-w="company"]', 'Записатись'); await p.click('[data-w="next"]'); await p.waitForSelector('#main .ws');
   await p.evaluate(async () => {
-    const m = await import('/startupsim/js/ex-core.js'), C = window.Startup.C; window.Startup.sim.s.flags.st9 = 8;
+    const m = await import('/startupsim/js/ex-core.js'), C = window.Startup.C; window.Startup.sim.s.flags.st9 = 9;
     for (const v of ['dash', 'inbox', 'customers', 'plan', 'product', 'brand', 'marketing', 'pricing', 'finance', 'team', 'help', 'report', ...m.exAll().map(e => 'ex-' + e.id)]) { C.go(v); await new Promise(r => setTimeout(r, 10)); }
     m.exActs.exAi(C, { dataset: { ex: 'niche' } }); document.querySelector('.md [data-md-close]')?.click();
     // фото логотипа (data:-зображення) через редактор

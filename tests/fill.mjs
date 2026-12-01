@@ -57,6 +57,12 @@ const FILL = {
   conflict: (S, d) => { d.a = { 0: 1, 1: 1, 2: 1 }; d.say = long; },
   rate: (S, d) => { d.pitch = long; },
   scam: (S, d) => { d.a = Object.fromEntries(['scam', 'safe', 'scam', 'safe', 'scam', 'scam', 'scam', 'safe'].map((k, i) => [i, k])); d.rules = ['code', 'link', 'call']; },
+  trademark: (S, d) => { d.m = { name: 'tm', logo: 'tm', code: 'cr', site: 'dm', texts: 'cr', algo: 'ts' }; d.name = 'Унікальна Назва'; d.ran = true; d.dec = 'file'; d.cls = [35, 42]; },
+  contract: (S, d) => { d.t = [1, 2, 4, 6]; d.seen = true; d.k = ['sub', 'price', 'time', 'acc', 'liab', 'ip', 'conf', 'end']; d.why = long; },
+  founders: (S, d) => { d.sh = { me: 40, dev: 40, des: 20 }; d.term = 4; d.cliff = 12; d.month = 8; d.ran = true; d.why = long; },
+  privacy: (S, d) => { d.a = { 0: 'p', 1: 'p', 2: 's', 3: 'n', 4: 'p', 5: 's', 6: 'n', 7: 's' }; d.m = ['pol', 'cons', 'enc', 'del', 'min', 'role']; d.q = { 0: 1, 1: 0 }; },
+  ipown: (S, d) => { d.q = { 0: 1, 1: 0, 2: 1, 3: 1, 4: 1, 5: 1 }; d.rule = long; },
+  terms: (S, d) => { d.a = { 0: 'no', 1: 'yes', 2: 'yes', 3: 'no', 4: 'yes', 5: 'no' }; d.p = ['clear', 'cancel', 'price']; },
   compound: (S, d) => { d.pick = ['dep', 'etf', 'bond']; d.real = true; d.q = '6'; d.note = long; },
 };
   return FILL;

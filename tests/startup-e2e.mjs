@@ -18,7 +18,7 @@ p.setDefaultTimeout(10000);
 
 await step('майстер: без імені й назви далі не пускає, потім створює компанію', async () => {
   await p.waitForSelector('.wizard');
-  assert.equal(await p.locator('.wz-route li').count(), 9, 'на вітальній сторінці видно дев’ять етапів');
+  assert.equal(await p.locator('.wz-route li').count(), 10, 'на вітальній сторінці видно десять етапів');
   await p.click('[data-w="next"]');
   await p.click('[data-w="idea"][data-v="booking"]');
   assert.match(await p.locator('.wz-stage').innerText(), /Етап 1/);
@@ -43,8 +43,8 @@ await step('майстер: без імені й назви далі не пус
   // етап 1 із дев'яти: п'ять обов'язкових справ, решта етапів закриті
   assert.equal(await p.locator('.rail .rs.cur').count(), 1);
   assert.match(await p.locator('.rail .rs.cur').innerText(), /Ніша й продукт/);
-  assert.equal(await p.locator('.rail .rs').count(), 9);
-  assert.equal(await p.locator('.rail .rs.lock').count(), 8);
+  assert.equal(await p.locator('.rail .rs').count(), 10);
+  assert.equal(await p.locator('.rail .rs.lock').count(), 9);
   assert.equal(await p.locator('.ws > .steps > .step').count(), 5);
   assert.equal(await p.locator('.navtabs .tab').count(), 5);
 });
@@ -67,7 +67,7 @@ await step('етапи: розділи наступного етапу закр�
   await p.click('.tab[data-k="home"]');
   await p.waitForSelector('#main .ws');
   // далі перевіряємо розділи всіх етапів, тож відкриваємо їх (як ніби етапи пройдено)
-  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.sim.s.flags.simStarted = true; window.Startup.C.render(); });
+  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.sim.s.flags.simStarted = true; window.Startup.C.render(); });
 });
 
 

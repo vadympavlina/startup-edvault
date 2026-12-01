@@ -7,7 +7,7 @@ await p.goto(server.url + '/'); await p.evaluate(() => localStorage.clear()); aw
 await p.click('[data-w="next"]'); await p.click('[data-w="next"]'); await p.fill('[data-w="name"]', 'Марта'); await p.fill('[data-w="company"]', 'Записатись'); await p.click('[data-w="next"]'); await p.waitForSelector('#main .ws');
 const res = await p.evaluate(async () => {
   const m = await import('/startupsim/js/ex-core.js'), S = window.Startup.sim, C = window.Startup.C, FILL = (await import('/tests/fill.mjs')).makeFill(m.EX, m.X);
-  S.s.flags.st9 = 8; for (let i = 0; i < 14; i++) S.endWeek();
+  S.s.flags.st9 = 9; for (let i = 0; i < 14; i++) S.endWeek();
   for (const e of m.exAll()) { const d = m.X(S, e.id); try { FILL[e.id]?.(S, d); } catch {} }
   const PAY = ['<img src=x onerror=window.__xss=(window.__xss||0)+1>', '" autofocus onfocus="window.__xss=(window.__xss||0)+1" x="', '</textarea><img src=x onerror=window.__xss=(window.__xss||0)+1>'];
   const views = ['dash','inbox','customers','plan','product','brand','marketing','promo','pricing','finance','payments','investors','invest','team','freelance','help','report', ...m.exAll().map(e => 'ex-' + e.id)];

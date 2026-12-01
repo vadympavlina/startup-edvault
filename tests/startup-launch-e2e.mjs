@@ -1,4 +1,4 @@
-// Дві частини гри: спершу підготовка (9 етапів без тижнів), потім запуск симуляції.
+// Дві частини гри: спершу підготовка (10 етапів без тижнів), потім запуск симуляції.
 //   node tests/startup-launch-e2e.mjs
 import assert from 'node:assert/strict';
 import { startServer, launch, newPage, step } from './_harness.mjs';
@@ -13,17 +13,17 @@ await p.waitForSelector('#main .ws');
 
 await step('підготовка: кнопки «Завершити тиждень» немає, час не йде', async () => {
   assert.equal(await p.locator('[data-act="endWeek"]').count(), 0);
-  assert.match(await p.locator('.end-week.prep').innerText(), /Підготовка: 0 з 9 етапів/);
-  assert.match(await p.locator('.tp-brand small').innerText(), /Підготовка · етап 1 з 9/);
+  assert.match(await p.locator('.end-week.prep').innerText(), /Підготовка: 0 з 10 етапів/);
+  assert.match(await p.locator('.tp-brand small').innerText(), /Підготовка · етап 1 з 10/);
   assert.equal((await S()).flags.simStarted, false);
   assert.equal(await p.locator('[data-act="startSim"]').count(), 0, 'запуску ще немає');
 });
 
-await step('після 9 етапів з’являється «Запустити симуляцію» зі списком пропущеного', async () => {
+await step('після 10 етапів з’являється «Запустити симуляцію» зі списком пропущеного', async () => {
   await p.evaluate(async () => {
     const m = await import('/startupsim/js/ex-core.js'), st = await import('/startupsim/js/stages.js'), S = window.Startup.sim;
     const FILL = (await import('/tests/fill.mjs')).makeFill(m.EX, m.X);
-    S.s.flags.st9 = 8;
+    S.s.flags.st9 = 9;
     const { CANVAS } = await import('/startupsim/js/mods.js'); for (const k of Object.keys(CANVAS)) S.s.canvas[k] = Array.isArray(S.s.canvas[k]) ? ['тест'] : k === 'segment' ? S.segIds[0] : 'Достатньо довгий текст для блоку';
     for (const stg of st.STAGES) for (const f of stg.req) { const x = f(S); if (!x?.ex) continue; const d = m.X(S, x.ex); FILL[x.ex]?.(S, d); const r = m.EX[x.ex].ready(S, d); S.s.ex.done[x.ex] = { w: 0, s: r.stars || 2 }; }
     window.Startup.C.render();
@@ -31,7 +31,7 @@ await step('після 9 етапів з’являється «Запустит
   await p.click('[data-act="go"][data-to="dash"] >> nth=0').catch(() => {});
   await p.waitForSelector('[data-act="startSim"]');
   assert.match(await p.locator('.ws h1').innerText(), /готовий до запуску/);
-  assert.match(await p.locator('.end-week.prep').innerText(), /9 з 9/);
+  assert.match(await p.locator('.end-week.prep').innerText(), /10 з 10/);
   for (let i = 0; i < 5 && await p.locator('.md-back').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(150); }
   await p.click('[data-act="startSim"]'); await p.waitForSelector('.md.simlaunch');
   assert.ok(await p.locator('.miss-list li').count() > 0, 'пропущені додаткові вправи підсвічено');

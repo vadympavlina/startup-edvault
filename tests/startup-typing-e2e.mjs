@@ -8,7 +8,7 @@ p.setDefaultTimeout(10000);
 await p.goto(server.url + '/'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForSelector('.wizard');
 await p.click('[data-w="next"]'); await p.click('[data-w="next"]'); await p.fill('[data-w="name"]', 'Марта'); await p.fill('[data-w="company"]', 'Записатись'); await p.click('[data-w="next"]');
 await p.waitForSelector('#main .ws');
-await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; window.Startup.C.render(); });
+await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; window.Startup.C.render(); });
 const ids = await p.evaluate(async () => (await import('./startupsim/js/ex-core.js')).exAll().map(e => e.id));
 const FIELDS = '.ex input[type=text], .ex input:not([type]), .ex textarea, .ex input[type=number], .ex input[type=search]';
 

@@ -30,6 +30,7 @@ import './ex6.js';
 import './ex7.js';
 import './ex8.js';
 import './ex9.js';
+import './ex10.js';
 
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
@@ -191,7 +192,7 @@ const runwayText = rw => rw === Infinity ? 'прибуток' : rw > 104 ? '2+ �
 function topbar() {
   if (!S) return;
   const s = S.s, rw = S.runwayWeeks(), e = Math.round(s.founder.energy);
-  setHtml($('#top'), `<button class="tp-brand" data-act="go" data-to="dash" title="${esc(s.company.name)}: ${esc(S.I.t)}. На головну">${logo(s.company, 36)}<span><b>${esc(s.company.name)}</b><small>${simOn(S) ? `Тиждень ${s.week + 1} з ${WEEKS} · ${dateText(s.week)}` : `Підготовка · етап ${Math.min(9, stageInfo(S).cur + 1)} з ${STAGES.length}`}</small></span></button>
+  setHtml($('#top'), `<button class="tp-brand" data-act="go" data-to="dash" title="${esc(s.company.name)}: ${esc(S.I.t)}. На головну">${logo(s.company, 36)}<span><b>${esc(s.company.name)}</b><small>${simOn(S) ? `Тиждень ${s.week + 1} з ${WEEKS} · ${dateText(s.week)}` : `Підготовка · етап ${Math.min(STAGES.length, stageInfo(S).cur + 1)} з ${STAGES.length}`}</small></span></button>
     <div class="tp-stats">
       <span class="tp-s ${s.cash < 30000 ? 'bad' : ''}" title="Гроші компанії">${icon('wallet', 16)}<span><small>Гроші</small><b>${money(s.cash)}</b></span></span>
       ${simOn(S) ? '' : `<span class="tp-s ${rw < 8 ? 'bad' : rw < 16 ? 'warn' : ''} hide-t" title="На скільки тижнів вистачить грошей">${icon('clock', 16)}<span><small>Вистачить на</small><b>${runwayText(rw)}</b></span></span>
@@ -201,7 +202,7 @@ function topbar() {
     <button class="btn top-save" data-act="saveFile" title="Зберегти всю гру у файл (Ctrl+S)" aria-label="Зберегти гру у файл">${icon('save', 16)}<span>Зберегти</span></button>
     <div class="more-w"><button class="btn ib-b" data-act="more" aria-label="Ще" aria-expanded="${!!ui.more}" title="Ще">${icon('more', 18)}</button>${ui.more ? morePop() : ''}</div>
     ${simOn(S) ? timeControls()
-      : `<button class="btn primary end-week prep" data-act="go" data-to="dash" title="Спершу пройдіть усі 9 етапів: тоді відкриється запуск симуляції">${icon('flag', 16)}<span>Підготовка: ${stageInfo(S).list.filter(x => x.done).length} з ${STAGES.length} етапів</span></button>`}`);
+      : `<button class="btn primary end-week prep" data-act="go" data-to="dash" title="Спершу пройдіть усі десять етапів: тоді відкриється запуск симуляції">${icon('flag', 16)}<span>Підготовка: ${stageInfo(S).list.filter(x => x.done).length} з ${STAGES.length} етапів</span></button>`}`);
 }
 function morePop() {
   const s = S.s;
@@ -268,7 +269,7 @@ function render() {
 /* ═════════ кінець тижня ═════════ */
 async function endWeek() {
   const s = S.s;
-  if (!simOn(S)) { toast('Спершу пройдіть підготовку: усі 9 етапів. Потім відкриється запуск симуляції.', 'bad'); return; }
+  if (!simOn(S)) { toast('Спершу пройдіть підготовку: усі десять етапів. Потім відкриється запуск симуляції.', 'bad'); return; }
   s.flags.weekDone = true;
   if (s.over) return ending();
   const pending = s.inbox.filter(m => m.choices && m.chosen == null && m.until === s.week);
@@ -308,7 +309,7 @@ function lvRun(kind, ticks, ms) {
   lvTimer = setInterval(lvTick, ms); lvPaint(); topbar();
 }
 function lvCan() {
-  if (!S || !simOn(S)) { toast('Спершу пройдіть підготовку: усі 9 етапів. Потім відкриється запуск симуляції.', 'bad'); return false; }
+  if (!S || !simOn(S)) { toast('Спершу пройдіть підготовку: усі десять етапів. Потім відкриється запуск симуляції.', 'bad'); return false; }
   if (S.s.over) { ending(); return false; }
   if (pendingLetters(S).length) { lvStop('Час не піде, поки лист чекає вашого рішення. Відповідьте на нього.', 'inbox'); toast('Спершу відповідьте на лист: він чекає вашого рішення', 'bad'); return false; }
   return true;
@@ -355,7 +356,7 @@ function monthModal(reps) {
 }
 async function liveFf(n) {
   if (!S) return;
-  if (!simOn(S)) { toast('Спершу пройдіть підготовку: усі 9 етапів. Потім відкриється запуск симуляції.', 'bad'); return; }
+  if (!simOn(S)) { toast('Спершу пройдіть підготовку: усі десять етапів. Потім відкриється запуск симуляції.', 'bad'); return; }
   if (S.s.over) return ending();
   const L = LV(); S.s.flags.weekDone = true;
   if (n === 'day') return lvRun('day', 2, 260);
@@ -396,10 +397,10 @@ function ending() {
 /* ═════════ запуск симуляції ═════════ */
 function startSim() {
   const info = stageInfo(S);
-  if (!info.allDone) { toast('Симуляція відкриється, коли ви пройдете всі 9 етапів.', 'bad'); return; }
+  if (!info.allDone) { toast('Симуляція відкриється, коли ви пройдете всі десять етапів.', 'bad'); return; }
   const miss = info.list.flatMap(st => st.opt.filter(x => !x.ok).map(x => ({ ...x, st: st.t })));
   const rows = miss.map(x => `<li><span><b>${esc(x.t)}</b><small>${esc(x.st)}</small></span><button class="btn sm" data-go="${esc(x.go)}">Зробити зараз</button></li>`).join('');
-  modal({ title: 'Запуск симуляції', cls: 'simlaunch', html: `<p>Усі 9 етапів пройдено. Після запуску піде час: кожен тиждень гра рахуватиме клієнтів, гроші й події, а ви ухвалюватимете рішення.</p>
+  modal({ title: 'Запуск симуляції', cls: 'simlaunch', html: `<p>Усі десять етапів пройдено. Після запуску піде час: кожен тиждень гра рахуватиме клієнтів, гроші й події, а ви ухвалюватимете рішення.</p>
     ${miss.length ? `<p class="launch-miss"><b>Ще не зроблено (необов’язково):</b> ці справи допоможуть у симуляції, їх можна зробити й потім.</p><ul class="miss-list">${rows}</ul>` : `<p class="note ok">${icon('check', 16)} Ви зробили навіть усі додаткові справи. Чудово!</p>`}
     <div class="row gap wrap"><button class="btn primary" data-launch>${icon('rocket', 16)} Запустити симуляцію</button><button class="btn" data-md-close>Ще підготуюсь</button></div>`,
     onOpen: api => api.el.addEventListener('click', e => {
@@ -433,7 +434,7 @@ function startWizard() {
   const archSel = (i, v) => `<select class="inp" data-c="segments.${i}.arch" aria-label="Тип клієнтів">${Object.entries(ARCH).map(([k, a]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${esc(a.t)}</option>`).join('')}</select>`;
   const segChecks = (path, sel) => `<div class="wz-segs">${segNames().map((n, i) => `<label><input type="checkbox" data-c="${path}" value="${i}" ${sel.includes(i) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>`;
   const VIEW = {
-    hello: () => `<div class="wz-hero">${icon('rocket', 46)}<h1>Симулятор стартапу</h1><p>Ви засновуєте компанію з нуля й проходите дев'ять етапів. На кожному робите лише свою частину справи: спершу ніша й продукт, потім бренд, ціна, гроші, просування, команда, фриланс і платежі.</p><ol class="wz-route">${STAGE_T.map((t, i) => `<li><span>${i + 1}</span>${esc(t)}</li>`).join('')}</ol><p class="muted sm">Один хід — тиждень. Гра триває 2 роки, якщо раніше не закінчаться гроші. Усі люди й компанії вигадані.</p>
+    hello: () => `<div class="wz-hero">${icon('rocket', 46)}<h1>Симулятор стартапу</h1><p>Ви засновуєте компанію з нуля й проходите десять етапів. На кожному робите лише свою частину справи: спершу ніша й продукт, потім бренд, ціна, гроші, просування, команда, фриланс і платежі.</p><ol class="wz-route">${STAGE_T.map((t, i) => `<li><span>${i + 1}</span>${esc(t)}</li>`).join('')}</ol><p class="muted sm">Один хід — тиждень. Гра триває 2 роки, якщо раніше не закінчаться гроші. Усі люди й компанії вигадані.</p>
       <div class="wz-open"><button class="btn" data-act="openFile">${icon('open', 16)} Відкрити збережену гру з файлу</button><small class="muted">Або перетягніть файл .edvault на цю сторінку</small></div></div>`,
     idea: () => `${tag('idea')}<h2>Оберіть нішу й ідею</h2><div class="wz-ideas">${Object.entries(IDEAS).filter(([k]) => k !== 'custom').map(([k, x]) => `<button class="wz-idea ${w.idea === k ? 'on' : ''}" data-w="idea" data-v="${k}" style="--ic:${x.color}"><span class="wz-ic">${icon(x.icon, 26)}</span><b>${esc(x.t)}</b><p>${esc(x.pitch)}</p><small>${{ app: 'Застосунок', hardware: 'Пристрій («залізо»)', saas: 'Сервіс для бізнесу' }[x.kind]} · сегменти: ${Object.values(x.segments).map(g => g.short.toLowerCase()).join(', ')}</small></button>`).join('')}
       <button class="wz-idea own ${w.idea === 'custom' ? 'on' : ''}" data-w="idea" data-v="custom" style="--ic:#111827"><span class="wz-ic">${icon('bulb', 26)}</span><b>Своя ідея</b><p>Опишіть власний стартап: проблему, клієнтів, функції й конкурентів. А ринок покаже, чи праві ви.</p><small>Ваші припущення перевірятимуться інтерв'ю</small></button></div>`,
@@ -473,7 +474,7 @@ function startWizard() {
     const title = own ? (c.name.trim() || 'Ваша власна ідея') : I.t, nm = w.company.trim();
     return `<div class="wzp-top" style="--pc:${col}"><span class="wzp-k">Ваша компанія</span>${logo({ color: col, sym: own ? 'bulb' : I.icon }, 76)}<b class="${nm ? '' : 'wzp-ph'}">${esc(nm || 'Назва компанії')}</b><small>${esc(title)}</small></div>
       <dl class="wzp-f"><div><dt>Засновник</dt><dd class="${w.name.trim() ? '' : 'wzp-ph'}">${esc(w.name.trim() || 'Ваше ім’я')}${w.group.trim() ? ` · ${esc(w.group.trim())}` : ''}</dd></div>
-        <div><dt>Досвід</dt><dd>${esc(bg.t)}</dd></div><div><dt>Власні гроші на старті</dt><dd>${money(150000)}</dd></div><div><dt>Шлях</dt><dd>9 етапів, до 2 років гри</dd></div></dl>`;
+        <div><dt>Досвід</dt><dd>${esc(bg.t)}</dd></div><div><dt>Власні гроші на старті</dt><dd>${money(150000)}</dd></div><div><dt>Шлях</dt><dd>10 етапів, до 2 років гри</dd></div></dl>`;
   };
   const upPrev = () => { const a = el.querySelector('.wz-prev'); if (a) fill(a, prevHtml()); };
   const draw = () => {
@@ -515,7 +516,7 @@ function startWizard() {
         if (custom) try { localStorage.setItem(IDEA_KEY, JSON.stringify(c)); } catch { /* сховище недоступне */ }
         S = newGame({ idea: w.idea === 'custom' ? 'homework' : w.idea, founder: w.name.trim(), group: w.group.trim(), bg: w.bg, company: w.company.trim(), color: w.color, sym: w.sym, fff: false, custom });
         S.s.flags.simple = w.simple;
-        S.s.flags.simStarted = false; // спершу підготовка (9 етапів), потім симуляція
+        S.s.flags.simStarted = false; // спершу підготовка (десять етапів), потім симуляція
         lvReset();
         el.remove(); document.body.classList.remove('wz-on'); ui.view = 'dash'; render(); window.Startup.S = S;
         return;

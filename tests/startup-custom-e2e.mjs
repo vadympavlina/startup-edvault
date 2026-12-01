@@ -26,7 +26,7 @@ await step('заготовка заповнює майстер, її можна 
 });
 
 await step('вправи власної ідеї без прикладів про домашку', async () => {
-  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 8; });
+  await p.evaluate(() => { window.Startup.sim.s.flags.st9 = 9; });
   for (const ex of ['strategy', 'needs', 'usp', 'bbook', 'market', 'niche', 'mvp', 'logo', 'ad', 'abtest', 'pr', 'grants', 'pitch']) {
     await p.evaluate(v => window.Startup.C.go(v), 'ex-' + ex); await p.waitForTimeout(80);
     assert.equal(await p.locator('.ex[data-ex-root="' + ex + '"]').count(), 1, ex + ': сторінку відкрито');
