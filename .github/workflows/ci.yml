@@ -23,4 +23,4 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:e2e
       - name: Аудити (безпека, надійність, баланс)
-        run: npm run audit:xss && npm run audit:fuzz && npm run audit:balance
+        run: npm run audit:xss && npm run audit:fuzz && npm run audit:balance && npm run audit:balance-physical

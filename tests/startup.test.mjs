@@ -547,11 +547,11 @@ test('фізичний формат: локація, години й запас 
     const S = newGame({ idea, seed: 8 }); S.s.product.launched = true; S.s.flags.format = 'physical';
     for (let w = 0; w < 6; w++) { smartWeek(S); const r = P.physicalWeek(S); assert.ok(r, idea); assert.ok(Number.isFinite(S.s.cash), `${idea}: гроші`); assert.ok(r.stock >= 0, `${idea}: запас не від'ємний`); }
     // шлях: поліпшення локації змінює оренду й потік
-    P.setLoc(S, 'mall'); assert.ok(P.rentNow(S) >= P.LOC.mall.rent && P.trafficNow(S) > 1.4);
-    P.setLoc(S, 'home'); assert.ok(P.trafficNow(S) < 1);
-    const c0 = S.s.cash, st0 = P.phys(S).stock, o = P.order(S, 50);
-    if (P.ownStock(S)) { assert.equal(o.ok, true); assert.ok(S.s.cash < c0, 'закупівля коштує'); assert.equal(P.phys(S).incoming, 50);
-      S.s.cash = 10; assert.equal(P.order(S, 100).ok, false, 'без грошей не замовити'); }
+    P.setLoc(S, 'mall'); assert.ok(P.rentNow(S) >= P.LOC.mall.min && P.trafficNow(S) > 1.1);
+    P.setLoc(S, 'home'); assert.ok(P.trafficNow(S) <= 1 && P.trafficNow(S) < P.LOC.mall.traffic);
+    const c0 = S.s.cash, st0 = P.phys(S).stock, n1 = P.orderSizes(S)[0], o = P.order(S, n1);
+    if (P.ownStock(S)) { assert.equal(o.ok, true); assert.ok(S.s.cash < c0, 'закупівля коштує'); assert.equal(P.phys(S).incoming, n1);
+      S.s.cash = 10; assert.equal(P.order(S, P.orderSizes(S)[2]).ok, false, 'без грошей не замовити'); }
     else assert.equal(o.ok, false, 'пристрої мають свій склад');
     S.s.cash = 500000; assert.equal(P.openSecond(S).ok, true); assert.equal(P.phys(S).points, 2); assert.equal(P.openSecond(S).ok, false);
     assert.ok(st0 >= 0);

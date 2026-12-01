@@ -4,7 +4,7 @@ import { esc } from './ui.js';
 import { icon } from './icons.js';
 import { money, num, pct, HOURS } from './sim.js';
 import { CHANNELS } from './data.js';
-import { LOC, OPEN, SUP, ORDERS, SECOND_POINT, phys, rentNow, trafficNow, ownStock } from './physical.js';
+import { LOC, OPEN, SUP, phys, rentNow, trafficNow, ownStock, orderSizes, unitCost, secondCost } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -82,10 +82,10 @@ const card = (act, k, on, t, d, extra = '') => `<button type="button" class="cb-
 function shopP(S) {
   const p = phys(S), s = S.s, k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
   return `<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('Оренда й зміни', money(rentNow(S)))}${tile('Точок', p.points)}</div>
-  ${sec('Де магазин')}<div class="cb-pcs">${Object.entries(LOC).map(([id, l]) => card('phLoc', id, p.loc === id, l.t, l.d, `<em>оренда ${money(l.rent)}, потік ×${l.traffic}</em>`)).join('')}</div>
-  ${sec('Години роботи')}<div class="cb-pcs">${Object.entries(OPEN).map(([id, o]) => card('phOpen', id, p.open === id, o.t, o.d, `<em>${o.cost ? '+' + money(o.cost) + ' на тиждень' : 'без доплат'}, потік ×${o.traffic}</em>`)).join('')}</div>
+  ${sec('Де магазин')}<div class="cb-pcs">${Object.entries(LOC).map(([id, l]) => card('phLoc', id, p.loc === id, l.t, l.d, `<em>від ${money(l.min)} на тиждень, потік ×${l.traffic}</em>`)).join('')}</div>
+  ${sec('Години роботи')}<div class="cb-pcs">${Object.entries(OPEN).map(([id, o]) => card('phOpen', id, p.open === id, o.t, o.d, `<em>${o.min ? 'від ' + money(o.min) + ' на тиждень' : 'без доплат'}, потік ×${o.traffic}</em>`)).join('')}</div>
   ${sec('Ціна для «' + G.short + '»')}<div class="cb-sl"><input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
-  ${sec('Масштабування')}${p.points >= 2 ? info('Друга точка працює: потік більший на 60%, але оренда подвоєна.') : `<div class="cb-l"><b>${icon('building', 15)} Друга точка</b><p>Відкрийте точку в іншому районі: потік ще на 60% більший, але оренда подвоїться. Потрібно ${money(SECOND_POINT)}.</p><button class="btn sm primary" data-act="phSecond" ${s.cash >= SECOND_POINT ? '' : 'disabled'}>${icon('plus', 14)} Відкрити за ${money(SECOND_POINT)}</button></div>`}`;
+  ${sec('Масштабування')}${p.points >= 2 ? info('Друга точка працює: потік більший на 60%, але оренда подвоєна.') : `<div class="cb-l"><b>${icon('building', 15)} Друга точка</b><p>Відкрийте точку в іншому районі: потік ще на 60% більший, але оренда подвоїться. Потрібно ${money(secondCost(S))}.</p><button class="btn sm primary" data-act="phSecond" ${s.cash >= secondCost(S) ? '' : 'disabled'}>${icon('plus', 14)} Відкрити за ${money(secondCost(S))}</button></div>`}`;
 }
 function storeP(S) {
   const p = phys(S), own = ownStock(S), eng = S.s.stock?.units || 0, st = own ? p.stock : eng, lim = 120, pct2 = Math.min(100, Math.round(st / lim * 100)), last = p.last;
@@ -93,9 +93,9 @@ function storeP(S) {
   return `<div class="cb-ts">${tile('Запас', st + ' шт.', st < 15 ? 'bad' : 'good')}${tile('У дорозі', p.incoming + ' шт.')}${tile('Втрачено', (last?.lost || 0) + ' шт.', last?.lost ? 'bad' : '')}</div>
   <div class="cb-bar big" role="meter" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${st}" aria-label="Запас товару"><i style="width:${pct2}%;${st < 15 ? 'background:#d64545' : ''}"></i></div>
   ${st < 15 ? `<p class="cb-i cb-warn">${icon('alert', 15)}<span>Товар закінчується: покупці йтимуть без покупки. Замовте партію.</span></p>` : ''}
-  ${sec('Замовити партію')}<div class="cb-ord">${ORDERS.map(n => `<button class="btn sm" data-act="phOrder" data-n="${n}" ${S.s.cash >= n * SUP[p.sup].price ? '' : 'disabled'}><b>${n} шт.</b><small>${money(n * SUP[p.sup].price)}</small></button>`).join('')}</div>
+  ${sec('Замовити партію')}<div class="cb-ord">${orderSizes(S).map(n => `<button class="btn sm" data-act="phOrder" data-n="${n}" ${S.s.cash >= n * unitCost(S, p.sup) ? '' : 'disabled'}><b>${n} шт.</b><small>${money(n * unitCost(S, p.sup))}</small></button>`).join('')}</div>
   ${p.incoming ? info('Замовлення в дорозі приїде наступного тижня' + (SUP[p.sup].late > .1 ? ', але цей постачальник інколи затримує.' : '.')) : info('Замовляйте заздалегідь: товар приїжджає лише наступного тижня.')}
-  ${sec('Постачальник')}<div class="cb-pcs">${Object.entries(SUP).map(([id, o]) => card('phSup', id, p.sup === id, o.t, o.d, `<em>${money(o.price)} за штуку</em>`)).join('')}</div>`;
+  ${sec('Постачальник')}<div class="cb-pcs">${Object.entries(SUP).map(([id, o]) => card('phSup', id, p.sup === id, o.t, o.d, `<em>${money(unitCost(S, id))} за штуку</em>`)).join('')}</div>`;
 }
 function deliveryP(S) {
   const p = phys(S), team = S.s.team.filter(m => !m.leaving && m.role === 'support');
