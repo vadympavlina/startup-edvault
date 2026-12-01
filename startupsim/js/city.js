@@ -55,7 +55,7 @@ export function cityPlan(S) {
   out.push({ k: 'dev', h: 46 + Math.min(3, devN) * 8 }); // розробка й маркетинг є завжди: з них засновник керує продуктом і рекламою
   if (phys || S.hasFlag?.('infra') || S.activeUsers() > 2000) out.push({ k: 'srv', h: phys ? 44 : 56 });
   out.push({ k: 'mkt', h: 48 + Math.min(3, mktN + (ads > 0 ? 1 : 0)) * 6 });
-  if (cnt('support') || (phys && (S.s.phys?.incoming || 0) > 0)) out.push({ k: 'sup', h: 44 });
+  out.push({ k: 'sup', h: 36 + Math.min(3, cnt('support')) * 5 }); // і підтримка є завжди: щоб було де найняти першу людину
   const strength = Math.min(1, S.compOf ? S.compOf(s.target) : 0), top = [...(S.I.competitors || [])].sort((a, b) => (b.seg?.[s.target] || 0) - (a.seg?.[s.target] || 0))[0];
   out.push({ k: 'rival', h: 40 + Math.round(strength * 50), lab: top ? top.t : 'Конкурент', strength });
   return out;

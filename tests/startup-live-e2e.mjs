@@ -126,6 +126,23 @@ await step('кризи й конкурент: лист-криза відкрив
   assert.ok(await p.locator('.cb .cb-f').count() >= 1 || await p.locator('.cb .cb-i').count() >= 1, 'показано, хто конкурує');
 });
 
+await step('наймання в панелі: кандидат на роль, співбесіда відкриває рівень, пропозиція через ту саму форму', async () => {
+  await p.evaluate(() => { const S = window.Startup.sim; S.s.cash = 400000; S.s.candidates = [{ id: 'cT', name: 'Тест Тестович', fem: false, role: 'dev', skill: 3, ask: 40000, trait: 0, seen: false, lo: 2, hi: 4 }, { id: 'cS', name: 'Анна Допомога', fem: true, role: 'support', skill: 2, ask: 22000, trait: 0, seen: false, lo: 1, hi: 3 }]; S.s.flags.meets = 0; window.Startup.C.render(); });
+  await p.locator('.lv .sr-only button[data-k="dev"]').first().evaluate(b => b.click()); await p.waitForSelector('.lv .cb');
+  assert.match(await p.locator('.cb').innerText(), /Тест Тестович/, 'кандидат-розробник у панелі розробки');
+  assert.equal(await p.locator('.cb', { hasText: 'Анна Допомога' }).count(), 0, 'кандидат підтримки тут не показаний');
+  await p.click('.cb [data-act="meet"][data-id="cT"]');
+  assert.match(await p.locator('.cb').innerText(), /рівень 3 з 5/, 'після співбесіди видно точний рівень');
+  const n0 = await p.evaluate(() => window.Startup.sim.s.team.length);
+  await p.click('.cb [data-act="offer"][data-id="cT"]'); await p.waitForSelector('.md [data-o="go"]');
+  await p.evaluate(() => { const S = window.Startup.sim; S.r.chance = () => true; });
+  await p.click('.md [data-o="go"]');
+  assert.equal(await p.evaluate(() => window.Startup.sim.s.team.length), n0 + 1, 'людину найнято з панелі');
+  await p.waitForSelector('.cb:has-text("Тест Тестович")');
+  assert.equal(await p.locator('.cb [data-act="fire"]').count() >= 1, true, 'є кнопка звільнення');
+  await p.locator('.lv .sr-only button[data-k="sup"]').first().evaluate(b => b.click()); await p.waitForSelector('.cb:has-text("Анна Допомога")');
+});
+
 assert.deepEqual(errors, [], 'помилки консолі: ' + errors.join('; '));
 await browser.close(); server.close();
 console.log('готово');
