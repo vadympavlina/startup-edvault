@@ -23,12 +23,12 @@ export const hoursUsed = S => S.totalHours() + (S.s.mkt.events || 0);
 
 // «Як справи»: головні цифри простими словами
 function status(S) {
-  const s = S.s, h = s.history, prev = h.at(-2), last = h.at(-1), rw = S.runwayWeeks(), e = Math.round(s.founder.energy);
+  const s = S.s, h = s.history, prev = h.at(-2), last = h.at(-1), rw = S.runwayWeeks(), e = Math.round(s.founder.energy), ph = s.flags.format === 'physical';
   const row = (label, val, sub = '', cls = '', tip = '') => `<div class="st-row ${cls}"><span>${tip ? term(tip, label) : esc(label)}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   return `<section class="pin status"><h2>Як справи</h2>
     ${row('Гроші', money(s.cash), last && prev ? delta(last.cash - prev.cash, money) : '', s.cash < 30000 ? 'bad' : '')}
     ${row('Вистачить на', rw === Infinity ? 'заробляємо більше, ніж витрачаємо' : rw > 104 ? '2+ роки' : `${Math.max(0, Math.floor(rw))} ${plural(Math.max(0, Math.floor(rw)), 'тиждень', 'тижні', 'тижнів')}`, '', rw < 8 ? 'bad' : rw < 16 ? 'warn' : 'ok', 'Runway')}
-    ${row(s.product.launched ? 'Користуються продуктом' : 'Чекають на запуск', num(s.product.launched ? S.activeUsers() : Math.round(last?.wait || 0)))}
+    ${row(s.product.launched ? (ph ? 'Постійних покупців' : 'Користуються продуктом') : (ph ? 'Чекають на відкриття' : 'Чекають на запуск'), num(s.product.launched ? S.activeUsers() : Math.round(last?.wait || 0)))}
     ${row('Платять', num(S.paidUsers()))}
     ${row('Заробляємо за місяць', money(S.mrr()), '', '', 'MRR')}
     ${s.product.launched ? row('Радять друзям', S.nps() >= 30 ? 'так' : S.nps() >= 0 ? 'так собі' : 'ні', `оцінка ${S.nps()}`, S.nps() >= 30 ? 'ok' : S.nps() < 0 ? 'bad' : '', 'NPS') : ''}
@@ -62,8 +62,8 @@ function lastWeek(S) {
       <div><span>Виручка</span><b class="pos">${money(m.revenue)}</b></div>
       <div><span>Витрати</span><b class="neg">${money(out)}</b></div>
       <div><span>Відвідувачі</span><b>${num(r.visitors)}</b></div>
-      <div><span>${S.s.product.launched ? 'Нові користувачі' : 'Записалися в чергу'}</span><b>${num(r.signups)}</b></div>
-      <div><span>Нові платні</span><b>${num(r.newPaid)}</b></div>
+      <div><span>${S.s.product.launched ? (S.s.flags.format === 'physical' ? 'Нові покупці' : 'Нові користувачі') : 'Записалися в чергу'}</span><b>${num(r.signups)}</b></div>
+      <div><span>${S.s.flags.format === 'physical' ? 'Нові постійні' : 'Нові платні'}</span><b>${num(r.newPaid)}</b></div>
       <div><span>Пішли</span><b>${num(r.churned)}</b></div>
     </div>
     ${L.built?.length ? `<p class="note ok">${icon('check', 16)} Готово: ${L.built.map(f => esc(S.feature(f)?.t)).join(', ')}</p>` : ''}

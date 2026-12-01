@@ -60,13 +60,13 @@ function app(S) {
   ${ms.length > 1 && !G.b2b ? sec('Як заробляєте') + `<div class="cb-sgs">${ms.map(m => `<button class="cb-sg ${s.model === m ? 'on' : ''}" data-act="model" data-k="${m}" aria-pressed="${s.model === m}"><b>${esc(S.model(m).t)}</b></button>`).join('')}</div>` : ''}`;
 }
 function dev(S) {
-  const p = S.s.product, team = S.s.team.filter(m => !m.leaving && (m.role === 'dev' || m.role === 'design'));
+  const phy = S.s.flags.format === 'physical', p = S.s.product, team = S.s.team.filter(m => !m.leaving && (m.role === 'dev' || m.role === 'design'));
   const row = (id, where) => { const f = S.feature(id); if (!f) return ''; const pr = Math.min(1, (p.progress[id] || 0) / Math.max(1, f.cost));
     return `<div class="cb-f"><div><b>${esc(f.t)}</b>${where === 'q' ? `<div class="cb-bar"><i style="width:${Math.round(pr * 100)}%"></i></div><small>${Math.round(pr * 100)}%</small>` : `<small>${esc(f.desc || '')}</small>`}</div>${where === 'q' ? `<span class="cb-a"><button class="ib" data-act="qUp" data-id="${esc(id)}" aria-label="Вище">${icon('up', 15)}</button><button class="ib" data-act="qDown" data-id="${esc(id)}" aria-label="Нижче">${icon('down', 15)}</button>${id === '_custom' ? '' : `<button class="ib" data-act="unqueue" data-id="${esc(id)}" aria-label="Прибрати">${icon('x', 15)}</button>`}</span>` : `<button class="btn sm" data-act="queue" data-id="${esc(id)}">${icon('plus', 13)} У роботу</button>`}</div>`; };
   const backlog = Object.keys(S.I.features).filter(id => !S.has(id) && !p.queue.includes(id)).slice(0, 4);
   return `<div class="cb-ts">${tile('Людей', team.length + 1)}${tile('У черзі', p.queue.length)}${tile('Помилок', Math.round(p.bugs), p.bugs > 40 ? 'bad' : '')}</div>
-  ${sec('Зараз у роботі')}${p.queue.length ? p.queue.map(id => row(id, 'q')).join('') : info('Черга порожня. Додайте функцію нижче.')}
-  ${people(S, ['dev', 'design'], 'розробка й дизайн')}
+  ${sec('Зараз у роботі')}${p.queue.length ? p.queue.map(id => row(id, 'q')).join('') : info(phy ? 'Черга порожня. Додайте покращення товару нижче.' : 'Черга порожня. Додайте функцію нижче.')}
+  ${people(S, ['dev', 'design'], phy ? 'виробництво й дизайн' : 'розробка й дизайн')}
   ${backlog.length ? sec('Можна додати') + backlog.map(id => row(id, 'b')).join('') : ''}`;
 }
 function mkt(S) {
