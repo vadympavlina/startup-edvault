@@ -1,6 +1,7 @@
 // Симулятор стартапу · додаткові події. Кожна з них навчає одному: що робити з командою, грошима, податками, шахраями,
 // партнерами. Працюють для будь-якої ідеї (готової чи власної) і приходять листом із вибором, у кожного варіанта є ціна.
 import { money, pct } from './sim.js';
+import { phys, addMod, orderSizes, ownStock, unitCost, sc, noticed } from './physical.js';
 
 const sum = a => a.reduce((x, y) => x + y, 0);
 const pay = (S, n) => { S.s.cash -= n; S.s.ledgerExtra = (S.s.ledgerExtra || 0) + n; };
@@ -55,4 +56,40 @@ export const EXTRA_EVENTS = {
       { t: 'Провести спільну розмову (3 години)', do: S => { S.addBusy(S.s.week + 1, 'rest', 3); for (const m of staff(S)) m.morale = Math.min(100, m.morale + 6); return 'Ви вислухали обох і домовилися про правила. Конфлікт вичерпано.'; } },
       { t: 'Стати на бік одного', do: S => { const m = staff(S).sort((a, b) => b.morale - a.morale)[0]; for (const x of staff(S)) x.morale = Math.max(0, x.morale - (x === m ? 0 : 14)); return 'Один задоволений, інший ображений і шукає роботу. Так вирішувати спори не варто.'; } },
       { t: 'Не втручатись', do: S => { for (const m of staff(S)) m.morale = Math.max(0, m.morale - 8); return 'Напруга росте, продуктивність падає.'; } }] },
+
+  /* ── події фізичного формату: приходять лише тим, хто обрав фізичний бізнес ── */
+  roadwork: { p: .14, repeat: 34, when: S => S.s.flags.format === 'physical' && noticed(S) && S.s.product.launched && S.s.week > 6,
+    make: () => ({ from: 'Міська служба', title: 'Ремонт дороги біля магазину', body: 'Біля вашого входу розкопали дорогу на два тижні. Пішоходам незручно, частина покупців обходить вас стороною.' }),
+    choices: () => [
+      { t: 'Повісити вказівники й дати знижку', do: S => { pay(S, sc(S, 6000)); addMod(S, { traffic: .96, until: S.s.week + 2, t: 'Ремонт дороги' }); return 'Покупці знайшли вхід. Потік впав зовсім небагато.'; } },
+      { t: 'Нічого не робити', do: S => { addMod(S, { traffic: .85, until: S.s.week + 2, t: 'Ремонт дороги' }); return 'Два тижні потік буде помітно меншим.'; } },
+      { t: 'Тимчасово працювати на доставку', do: S => { pay(S, sc(S, 12000)); addMod(S, { traffic: .98, until: S.s.week + 2, t: 'Ремонт дороги' }); return 'Дорожче, але покупці не пропали: частину замовлень привозять додому.'; } }] },
+  holiday: { p: .25, repeat: 24, when: S => S.s.flags.format === 'physical' && S.s.product.launched && S.s.week > 8,
+    make: () => ({ from: 'Адміністрація району', title: 'Свято в районі', body: 'Цими вихідними в районі велике свято: на вулицях багато людей. Є шанс продати вдвічі більше, якщо підготуватись.' }),
+    choices: S => [
+      { t: ownStock(S) ? 'Замовити більше товару й працювати довше' : 'Працювати довше', do: S => { const n = orderSizes(S)[0], c = n * unitCost(S, phys(S).sup); if (ownStock(S) && S.s.cash >= c) { pay(S, c); phys(S).incoming += n; } S.s.founder.energy = Math.max(0, S.s.founder.energy - 6); addMod(S, { traffic: 1.35, until: S.s.week + 1, t: 'Свято' }); return 'Свято принесло багато покупців. Ви втомились, але це того варте.'; } },
+      { t: 'Працювати як завжди', do: S => { addMod(S, { traffic: 1.1, until: S.s.week + 1, t: 'Свято' }); return 'Трохи більше покупців, без зайвих клопотів.'; } }] },
+  inspection: { p: .12, repeat: 40, when: S => S.s.flags.format === 'physical' && noticed(S) && S.s.product.launched && S.s.week > 10,
+    make: () => ({ from: 'Санепідемслужба', title: 'Завтра перевірка', body: 'До вас прийде перевірка: умови зберігання, чистота, документи. Штраф за порушення може бути серйозним.' }),
+    choices: () => [
+      { t: 'Підготуватись: прибрати й навести документи', do: S => { pay(S, sc(S, 6000)); S.addBusy(S.s.week + 1, 'rest', 4); return 'Перевірка пройшла без зауважень. Витрати невеликі, а спокійно.'; } },
+      { t: 'Спробувати без підготовки', do: S => { if (S.r.chance(.55)) { pay(S, sc(S, 30000)); return 'Знайшли порушення: великий штраф.'; } return 'Цього разу пощастило, зауважень немає. Але ризик був великий.'; } }] },
+  supplierRise: { p: .12, repeat: 40, when: S => S.s.flags.format === 'physical' && noticed(S) && S.s.week > 12 && S.I.kind !== 'hardware',
+    make: () => ({ from: 'Постачальник', title: 'Постачальник підняв ціни', body: 'Товар дорожчає на 10%. Можна погодитись, поторгуватись чи пошукати іншого постачальника.' }),
+    choices: () => [
+      { t: 'Погодитись на нову ціну', do: S => { phys(S).price = 1.1; return 'Товар тепер дорожчий на 10%. Це зменшить прибуток, але поставки лишаються надійними.'; } },
+      { t: 'Поторгуватись за великі партії', do: S => { if (S.r.chance(.5)) { phys(S).price = 1.03; return 'Домовились на 3%: за умови, що ви берете великі партії.'; } phys(S).price = 1.1; return 'Не вийшло: ціна на 10% вища.'; } },
+      { t: 'Перейти на дешевшого постачальника', do: S => { phys(S).sup = 'cheap'; phys(S).price = 1; return 'Ціна нижча, але трапляються затримки й брак.'; } }] },
+  breakdown: { p: .12, repeat: 40, when: S => S.s.flags.format === 'physical' && noticed(S) && S.s.product.launched && S.s.week > 8,
+    make: () => ({ from: 'Майстер', title: 'Зламалось обладнання', body: 'Зламалось те, на чому тримається ваша робота: каса, холодильник чи станок. Без ремонту доведеться працювати вручну.' }),
+    choices: () => [
+      { t: 'Терміново відремонтувати', do: S => { pay(S, sc(S, 12000)); return 'Полагодили за день. Покупці майже не помітили.'; } },
+      { t: 'Працювати вручну тиждень', do: S => { addMod(S, { traffic: .9, until: S.s.week + 1, t: 'Поломка' }); pay(S, sc(S, 3000)); return 'Працюєте повільніше, черги, частина покупців йде.'; } },
+      { t: 'Купити нове, дешевше', do: S => { pay(S, sc(S, 7000)); if (S.r.chance(.4)) { addMod(S, { traffic: .9, until: S.s.week + 1, t: 'Поломка' }); return 'Нове теж капризує: перший тиждень із перебоями.'; } return 'Нове працює добре, а вийшло дешевше за ремонт.'; } }] },
+  rivalShop: { p: .12, repeat: 40, when: S => S.s.flags.format === 'physical' && noticed(S) && S.s.product.launched && S.s.week > 10,
+    make: () => ({ from: 'Місцеві новини', title: 'Поруч відкрилась схожа крамниця', body: 'Через дві вулиці відкрилась крамниця з такими ж товарами й гучною акцією. Покупці цікавляться.' }),
+    choices: () => [
+      { t: 'Провести акцію', do: S => { pay(S, sc(S, 8000)); S.s.comp[S.s.target] = (S.s.comp[S.s.target] || 0) + .03; addMod(S, { traffic: 1.1, until: S.s.week + 2, t: 'Акція' }); return 'Акція втримала покупців. Конкурент тисне, але слабше.'; } },
+      { t: 'Зосередитись на сервісі й постійних клієнтах', do: S => { S.s.comp[S.s.target] = (S.s.comp[S.s.target] || 0) + .05; S.addBusy(S.s.week + 1, 'rest', 3); return 'Ви витратили час на розмови з постійними клієнтами. Вони лишаються.'; } },
+      { t: 'Нічого не змінювати', do: S => { S.s.comp[S.s.target] = (S.s.comp[S.s.target] || 0) + .08; return 'Частина покупців пішла до сусіда.'; } }] },
 };

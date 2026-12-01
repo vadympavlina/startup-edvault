@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { money, num, pct, HOURS } from './sim.js';
 import { CHANNELS, roleName } from './data.js';
 import { crisisOf } from './crises.js';
-import { LOC, OPEN, SUP, phys, rentNow, trafficNow, ownStock, orderSizes, unitCost, secondCost } from './physical.js';
+import { LOC, OPEN, SUP, phys, rentNow, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -103,6 +103,7 @@ const card = (act, k, on, t, d, extra = '') => `<button type="button" class="cb-
 function shopP(S) {
   const p = phys(S), s = S.s, k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
   return `<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('Оренда й зміни', money(rentNow(S)))}${tile('Точок', p.points)}</div>
+  ${mods(S).length ? mods(S).map(m => info('Зараз діє: ' + esc(m.t) + ', потік ×' + m.traffic + ' до кінця тижня ' + (m.until + 1) + '.')).join('') : ''}
   ${sec('Де магазин')}<div class="cb-pcs">${Object.entries(LOC).map(([id, l]) => card('phLoc', id, p.loc === id, l.t, l.d, `<em>від ${money(l.min)} на тиждень, потік ×${l.traffic}</em>`)).join('')}</div>
   ${sec('Години роботи')}<div class="cb-pcs">${Object.entries(OPEN).map(([id, o]) => card('phOpen', id, p.open === id, o.t, o.d, `<em>${o.min ? 'від ' + money(o.min) + ' на тиждень' : 'без доплат'}, потік ×${o.traffic}</em>`)).join('')}</div>
   ${sec('Ціна для «' + G.short + '»')}<div class="cb-sl"><input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>

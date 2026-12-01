@@ -24,18 +24,25 @@ export const SUP = {
 export const SCALE_MIN = 40000; // друга точка: мінімум грошей
 export const FIRST_STOCK = 60;
 
-export const initPhys = S => ({ loc: 'home', open: 'std', sup: 'good', stock: S.I.kind === 'hardware' ? 0 : FIRST_STOCK, incoming: 0, points: 1, last: null, lost: 0, orders: 0, scale: 0 });
+export const initPhys = S => ({ loc: 'home', open: 'std', sup: 'good', stock: S.I.kind === 'hardware' ? 0 : FIRST_STOCK, incoming: 0, points: 1, last: null, lost: 0, orders: 0, scale: 0, mods: [], price: 1 });
 export const phys = S => (S.s.phys ||= initPhys(S));
 // своїми запасами керує шар лише для не-пристроїв: у пристроїв є власний склад у рушії
 export const ownStock = S => S.I.kind !== 'hardware';
+export const noticed = S => avgRev(S) >= 6000; // дрібні неприємності чіпляються лише до крамниці, яка вже щось значить
 const avgRev = S => { const h = S.s.history.slice(-4); return h.length ? h.reduce((a, x) => a + x.rev, 0) / h.length : 0; };
 const cost = (S, o, pts) => Math.round(Math.max(o.min, o.pct * avgRev(S)) * pts);
 export const rentNow = S => { const p = phys(S); return cost(S, LOC[p.loc], p.points) + cost(S, OPEN[p.open], p.points); };
-export const trafficNow = S => { const p = phys(S); return LOC[p.loc].traffic * OPEN[p.open].traffic * (1 + .6 * (p.points - 1)); };
+// тимчасові умови (ремонт дороги, свято): { traffic: множник, until: тиждень, t: назва }
+export const mods = S => (phys(S).mods || []).filter(m => m.until >= S.s.week);
+export const addMod = (S, m) => { const p = phys(S); p.mods = [...mods(S), m]; };
+export const modTraffic = S => mods(S).reduce((a, m) => a * (m.traffic || 1), 1);
+export const trafficNow = S => { const p = phys(S); return LOC[p.loc].traffic * OPEN[p.open].traffic * (1 + .6 * (p.points - 1)) * modTraffic(S); };
+// суми подій прив'язані до розміру бізнесу: ремонт каси не має коштувати однаково маленькій і великій крамниці
+export const sc = (S, n) => Math.max(500, Math.round(n * Math.min(3, Math.max(.2, avgRev(S) / 30000)) / 100) * 100);
 export const secondCost = S => Math.max(SCALE_MIN, Math.round(avgRev(S) * 5));
 // одиниця товару = певна кількість покупок: так склад має зрозумілі числа (десятки), хоч би скільки було клієнтів
 const demandRaw = (S, rec) => Math.max(rec.signups || 0, rec.newPaid || 0, (rec.visitors || 0) * .25);
-export const unitCost = (S, supId) => { const p = phys(S), u = p.last && p.last.sold > 0 ? avgRev(S) / Math.max(1, p.last.sold + p.last.lost) : 60; return Math.max(5, Math.round(u * SUP[supId].cost)); };
+export const unitCost = (S, supId) => { const p = phys(S), u = p.last && p.last.sold > 0 ? avgRev(S) / Math.max(1, p.last.sold + p.last.lost) : 60; return Math.max(5, Math.round(u * SUP[supId].cost * (p.price || 1))); };
 // розміри партій: приблизно тиждень, два й чотири тижні продажів
 export const orderSizes = S => { const p = phys(S), w = Math.max(20, Math.round(((p.last?.sold || 0) + (p.last?.lost || 0)) / 10) * 10 || 50); return [w, w * 2, w * 4]; };
 

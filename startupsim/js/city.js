@@ -272,6 +272,7 @@ function warnings(S) {
   if (rw !== Infinity && rw < 8) out.push([`Грошей на ${Math.max(0, Math.floor(rw))} тиж.`, '#d64545']);
   if (s.founder.energy < 35) out.push(['Сили закінчуються', '#e8833a']);
   if (s.product.launched && s.product.bugs > 40) out.push(['Багато помилок', '#e8833a']);
+  if (C.fmt === 'physical' && s.phys) for (const m of (s.phys.mods || [])) if (m.until >= s.week) out.push([`${m.t}: потік ×${m.traffic}`, m.traffic < 1 ? '#e8833a' : '#1f9d6a']);
   if (C.fmt === 'physical' && s.phys && s.phys.stock < 15 && S.I.kind !== 'hardware') out.push([s.phys.incoming ? 'Товар закінчується, поставка їде' : 'Товар закінчується', '#d64545']);
   if (C.plan.some(b => b.k === 'srv') && S.activeUsers() / (S.hasFlag?.('infra') ? 90000 : 9000) > .7) out.push(['Сервери перевантажені', '#d64545']);
   return out;

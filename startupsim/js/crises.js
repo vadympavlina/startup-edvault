@@ -3,7 +3,7 @@
 export const CR = {
   bugs: ['Помилки в продукті', 'bad', 'dev'], leak: ['Витік даних', 'bad', 'srv'], competitor: ['Конкурент', 'bad', 'rival'], regulation: ['Перевірка', 'bad', 'app'],
   consumer: ['Скарга клієнта', 'bad', 'app'], refunds: ['Повернення коштів', 'bad', 'app'], slump: ['Спад попиту', 'bad', 'app'], supplier: ['Проблеми з постачальником', 'bad', 'srv'],
-  fraud: ['Шахрайство', 'bad', 'app'], quitter: ['Працівник хоче піти', 'bad', 'dev'], quarrel: ['Сварка в команді', 'bad', 'dev'], price: ['Тиск на ціну', 'bad', 'app'], taxCheck: ['Запит про документи', 'bad', 'app'],
+  fraud: ['Шахрайство', 'bad', 'app'], quitter: ['Працівник хоче піти', 'bad', 'dev'], quarrel: ['Сварка в команді', 'bad', 'dev'], price: ['Тиск на ціну', 'bad', 'app'], roadwork: ['Ремонт дороги', 'bad', 'app'], holiday: ['Свято в районі', 'good', 'app'], inspection: ['Перевірка', 'bad', 'app'], supplierRise: ['Подорожчання товару', 'bad', 'srv'], breakdown: ['Поломка обладнання', 'bad', 'dev'], rivalShop: ['Нова крамниця поруч', 'bad', 'rival'], taxCheck: ['Запит про документи', 'bad', 'app'],
   boom: ['Сезонний попит', 'good', 'app'], viral: ['Про вас заговорили', 'good', 'mkt'], press: ['Інтерв’ю для видання', 'good', 'mkt'], blogger: ['Пропозиція від блогера', 'good', 'mkt'],
   partner: ['Партнерство', 'good', 'mkt'], pilot: ['Пілот від організації', 'good', 'app'], acquire: ['Пропозиція купити компанію', 'good', 'hq'], contest: ['Конкурс', 'good', 'hq'],
   customDeal: ['Замовлення на розробку', 'good', 'dev'], cofounder: ['Пропозиція співзасновника', 'good', 'hq'], intern: ['Стажист', 'good', 'dev'],

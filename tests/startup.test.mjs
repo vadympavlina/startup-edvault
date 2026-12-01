@@ -571,3 +571,23 @@ test('кризи: кожна подія гри має характер, а мі�
   const m = S.s.inbox.find(x => x.ev === 'competitor'); S.choose(m.id, 0); assert.equal(cityMood(S), ''); assert.equal(survived(S), 1);
   S.trigger('viral'); assert.equal(cityMood(S), 'good'); assert.equal(crisisOf({ ev: 'nope' }).t, 'Лист');
 });
+
+test('події фізичного формату: приходять лише фізичним, кожен вибір виконується для всіх ідей, умови діють і спливають', async () => {
+  const { EVENTS } = await import('../startupsim/js/sim.js'); const P = await import('../startupsim/js/physical.js');
+  const ids = ['roadwork', 'holiday', 'inspection', 'supplierRise', 'breakdown', 'rivalShop'];
+  for (const idea of ['homework', 'plant', 'english', 'booking']) {
+    for (const id of ids) {
+      const S = newGame({ idea, seed: 6 }); S.s.product.launched = true; S.s.week = 20; S.s.cash = 300000; S.s.history.push({ week: 19, rev: 20000, cost: 5000, cash: 1, users: 1, paid: 1 });
+      assert.equal(!!EVENTS[id].when(S), false, `${idea}/${id}: онлайн-гравцеві не приходить`);
+      S.s.flags.format = 'physical'; P.phys(S);
+      if (!(id === 'supplierRise' && idea === 'plant')) assert.equal(!!EVENTS[id].when(S), true, `${idea}/${id}: фізичному приходить`);
+      for (let c = 0; c < EVENTS[id].choices(S, {}).length; c++) {
+        const T = newGame({ idea, seed: 6 }); T.s.product.launched = true; T.s.week = 20; T.s.cash = 300000; T.s.flags.format = 'physical'; T.s.history.push({ week: 19, rev: 20000, cost: 5000, cash: 1, users: 1, paid: 1 }); P.phys(T);
+        T.trigger(id); const m = T.s.inbox.find(x => x.ev === id); assert.ok(m && m.choices.length >= 2, `${idea}/${id}`);
+        T.choose(m.id, c); assert.ok(Number.isFinite(T.s.cash), `${idea}/${id}/${c}: гроші`);
+      }
+    }
+  }
+  const S = newGame({ idea: 'homework', seed: 2 }); S.s.flags.format = 'physical'; S.s.week = 10; const t0 = P.trafficNow(S);
+  P.addMod(S, { traffic: .5, until: 11, t: 'тест' }); assert.ok(P.trafficNow(S) < t0 * .6, 'умова знижує потік'); S.s.week = 12; assert.equal(P.trafficNow(S), t0, 'через тиждень спливає');
+});
