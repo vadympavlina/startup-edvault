@@ -49,9 +49,11 @@ export function finaleData(S) {
   if (!adv.length) adv.push(o.kind === 'sold' ? 'Вдалий вихід. Наступного разу порівняйте пропозиції кількох покупців, щоб продати вигідніше.' : 'Чудова гра. Спробуйте іншу ідею або формат бізнесу й подивіться, що зміниться.');
 
   const series = (f) => h.map(x => ({ w: x.week + 1, v: f(x) }));
+  // виручка й витрати: середнє за 4 тижні, щоб один разовий платіж не заглушав решту лінії
+  const avg4 = (f) => h.map((x, i) => { const a = h.slice(Math.max(0, i - 3), i + 1); return { w: x.week + 1, v: Math.round(sum(a.map(f)) / a.length) }; });
   return { kind: o.kind, weeks, company: s.company.name, founder: s.founder.name, group: s.founder.group || '', idea: S.I.t, hw,
     score, grade: grade[1], gradeText: grade[2], scores, val, stake, cash: s.cash, paid, users, mrr: S.mrr(), team: s.team.length + 1, ach: achKeys.length, achAll: nAll, letters: letters.length,
-    charts: { cash: series(x => x.cash), rev: series(x => x.rev), cost: series(x => x.cost), users: series(x => x.users), paid: series(x => x.paid) },
+    charts: { cash: series(x => x.cash), rev: avg4(x => x.rev), cost: avg4(x => x.cost), users: series(x => x.users), paid: series(x => x.paid) },
     moments: moments.slice(0, 12), decisions, advice: adv.slice(0, 4), achList: Object.keys(ACHIEVEMENTS).map(k => ({ k, ...ACHIEVEMENTS[k], got: s.ach?.[k] || 0 })) };
 }
 
@@ -84,7 +86,7 @@ export function finaleHtml(d) {
       <div class="fin-who"><p class="fin-co">${esc(d.company)}</p><p class="sm muted">${esc(d.founder)}${d.group ? ' · ' + esc(d.group) : ''} · ідея «${esc(d.idea)}»</p><p class="fin-gt">${esc(d.gradeText)}</p><p class="fin-lead">${esc(text)}</p></div></header>
     <section class="fin-kpi" aria-label="Підсумок у цифрах">${[['Тижнів гри', d.weeks], ['Оцінка компанії', d.kind === 'bankrupt' ? '—' : money(d.val)], ['Ваша частка', d.kind === 'bankrupt' ? '—' : pct(d.stake, 1)], ['На рахунку', money(d.cash)], [d.hw ? 'Постійних покупців' : 'Платних клієнтів', d.paid], ['Команда', d.team]].map(([k, v]) => `<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')}</section>
     <section class="fin-grid"><div class="fin-card"><h3>Оцінка за напрямами</h3>${d.scores.map(x => `<div class="fin-bar"><div><b>${esc(x.k)}</b><span>${x.v}</span></div><div class="fin-track"><i style="width:${x.v}%"></i></div><small>${esc(x.d)}</small></div>`).join('')}</div>
-      <div class="fin-card"><h3>Гроші на рахунку</h3>${chart([d.charts.cash], ['#4f46e5'], ['Гроші'], { fmt: short })}<h3>Виручка й витрати за тиждень</h3>${chart([d.charts.rev, d.charts.cost], ['#16a34a', '#ef4444'], ['Виручка', 'Витрати'], { fmt: short })}<h3>Клієнти</h3>${chart([d.charts.users, d.charts.paid], ['#0ea5e9', '#f59e0b'], ['Активні', 'Платні'], {})}</div></section>
+      <div class="fin-card"><h3>Гроші на рахунку</h3>${chart([d.charts.cash], ['#4f46e5'], ['Гроші'], { fmt: short })}<h3>Виручка й витрати за тиждень <small class="muted">(середнє за 4 тижні)</small></h3>${chart([d.charts.rev, d.charts.cost], ['#16a34a', '#ef4444'], ['Виручка', 'Витрати'], { fmt: short })}<h3>Клієнти</h3>${chart([d.charts.users, d.charts.paid], ['#0ea5e9', '#f59e0b'], ['Активні', 'Платні'], {})}</div></section>
     <section class="fin-grid"><div class="fin-card"><h3>Ключові моменти</h3>${d.moments.length ? `<ol class="fin-tl">${d.moments.map(m => `<li><span>Тиждень ${m.w}</span><b>${esc(m.t)}</b>${m.d ? `<small>${esc(m.d)}</small>` : ''}</li>`).join('')}</ol>` : '<p class="sm muted">Подій поки немає.</p>'}</div>
       <div class="fin-card"><h3>Ваші рішення</h3>${d.decisions.length ? `<ul class="fin-dec">${d.decisions.map(m => `<li><b>${esc(m.t)}</b><span>Ви обрали: ${esc(m.c)}</span>${m.r ? `<small>${esc(m.r)}</small>` : ''}</li>`).join('')}</ul>` : '<p class="sm muted">Листів із вибором не було.</p>'}
       <h3>Досягнення: ${d.ach} із ${d.achAll}</h3><ul class="fin-ach">${d.achList.map(a => `<li class="${a.got ? 'on' : ''}" title="${esc(a.d)}">${esc(a.t)}</li>`).join('')}</ul></div></section>
@@ -121,7 +123,7 @@ export function finaleImage(d) {
   x.fillStyle = '#111827'; x.font = F(800, 44); x.fillText(title, 264, 120);
   x.fillStyle = '#4b5563'; x.font = F(600, 24); x.fillText(`${d.company} · ${d.founder}${d.group ? ' · ' + d.group : ''}`, 264, 160);
   x.font = F(400, 20); x.fillStyle = '#6b7280'; wrap(x, `Ідея «${d.idea}». ${text}`, 264, 196, 1000, 28, 2);
-  [['Тижнів', d.weeks], ['Оцінка', d.kind === 'bankrupt' ? '—' : money(d.val)], ['Ваша частка', d.kind === 'bankrupt' ? '—' : pct(d.stake, 1)], [d.hw ? 'Покупців' : 'Клієнтів', d.paid]].forEach(([k, v], i) => {
+  [['Тижнів', d.weeks], ['Оцінка', d.kind === 'bankrupt' ? '—' : money(d.val)], ['Ваша частка', d.kind === 'bankrupt' ? '—' : pct(d.stake, 1)], [d.hw ? 'Постійних покупців' : 'Платних клієнтів', d.paid]].forEach(([k, v], i) => {
     const bx = 1290 + (i % 2) * 300, by = 70 + Math.floor(i / 2) * 94; x.fillStyle = '#f3f4f8'; x.beginPath(); x.roundRect(bx, by, 284, 80, 14); x.fill();
     x.fillStyle = '#6b7280'; x.font = F(600, 14); x.fillText(k, bx + 16, by + 26); x.fillStyle = '#111827'; x.font = F(800, 28); x.fillText(String(v), bx + 16, by + 62);
   });
@@ -131,17 +133,17 @@ export function finaleImage(d) {
     x.fillStyle = '#eef0f5'; x.beginPath(); x.roundRect(64, y + 10, 496, 12, 6); x.fill(); x.fillStyle = GC[d.grade]; x.beginPath(); x.roundRect(64, y + 10, Math.max(8, 496 * sc.v / 100), 12, 6); x.fill();
     x.fillStyle = '#6b7280'; x.font = F(400, 14); x.fillText(sc.d.length > 62 ? sc.d.slice(0, 60) + '…' : sc.d, 64, y + 42); });
   // графіки
-  lineChart(x, [d.charts.cash], ['#4f46e5'], 640, 330, 600, 190, 'Гроші на рахунку');
-  lineChart(x, [d.charts.rev, d.charts.cost], ['#16a34a', '#ef4444'], 1290, 330, 580, 190, 'Виручка (зелена) і витрати (червона)');
-  lineChart(x, [d.charts.users, d.charts.paid], ['#0ea5e9', '#f59e0b'], 640, 580, 600, 190, 'Клієнти: активні (блакитна), платні (жовта)');
+  lineChart(x, [d.charts.cash], ['#4f46e5'], 640, 330, 600, 200, 'Гроші на рахунку');
+  lineChart(x, [d.charts.rev, d.charts.cost], ['#16a34a', '#ef4444'], 1290, 330, 580, 200, 'Виручка (зелена) і витрати (червона), середнє за 4 тижні');
+  lineChart(x, [d.charts.users, d.charts.paid], ['#0ea5e9', '#f59e0b'], 640, 590, 600, 200, 'Клієнти: активні (блакитна), платні (жовта)');
   // досягнення
-  x.fillStyle = '#111827'; x.font = F(800, 22); x.fillText(`Досягнення: ${d.ach} із ${d.achAll}`, 1290, 580);
-  let ax = 1290, ay = 612; x.font = F(600, 15);
+  x.fillStyle = '#111827'; x.font = F(800, 22); x.fillText(`Досягнення: ${d.ach} із ${d.achAll}`, 1290, 600);
+  let ax = 1290, ay = 632; x.font = F(600, 15);
   d.achList.forEach(a => { const w = x.measureText(a.t).width + 24; if (ax + w > 1870) { ax = 1290; ay += 38; } x.fillStyle = a.got ? '#ecfdf3' : '#f3f4f8'; x.beginPath(); x.roundRect(ax, ay, w, 30, 15); x.fill(); x.fillStyle = a.got ? '#15703c' : '#9ca3af'; x.fillText(a.t, ax + 12, ay + 21); ax += w + 8; });
   // поради
-  x.fillStyle = '#111827'; x.font = F(800, 22); x.fillText('Що можна було зробити інакше', 64, 790);
-  x.fillStyle = '#374151'; x.font = F(400, 18); let ay2 = 826;
-  d.advice.forEach(a => { x.fillStyle = GC[d.grade]; x.fillRect(64, ay2 - 15, 5, 22); x.fillStyle = '#374151'; ay2 += wrap(x, a, 84, ay2, 1740, 25, 2) * 25 + 14; });
+  x.fillStyle = '#111827'; x.font = F(800, 22); x.fillText('Що можна було зробити інакше', 64, 836);
+  x.fillStyle = '#374151'; x.font = F(400, 19); let ay2 = 874;
+  d.advice.forEach(a => { x.fillStyle = GC[d.grade]; x.fillRect(64, ay2 - 15, 5, 22); x.fillStyle = '#374151'; ay2 += wrap(x, a, 84, ay2, 1740, 26, 2) * 26 + 12; });
   x.fillStyle = '#9ca3af'; x.font = F(500, 14); x.fillText('Edvault · Симулятор стартапу · ' + new Date().toLocaleDateString('uk-UA', { dateStyle: 'long' }), 64, H - 48);
   return new Promise(r => c.toBlob(r, 'image/png'));
 }
