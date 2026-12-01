@@ -914,3 +914,25 @@ body.simple .adv { display: none; }
 .cb-n { margin: 0; font-size: 12px; color: var(--tx3); }
 
 .lv-cap { margin: 0; padding: 8px 12px; font-size: 12.5px; color: var(--tx3); border-top: 2px solid var(--ink); background: #fff; }
+
+/* фінальний підсумок */
+.md.finale { width: min(1180px, 96vw); max-width: none; }
+.md.finale .md-b { max-height: calc(100vh - 150px); overflow: auto; }
+.fin-top { display: flex; gap: 22px; align-items: center; margin-bottom: 14px; }
+.fin-grade { flex: none; width: 118px; height: 118px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; background: var(--acc); }
+.fin-grade b { font-size: 54px; line-height: 1; font-weight: 800; } .fin-grade span { font-size: 14px; font-weight: 600; opacity: .95; }
+.fin-grade.gA { background: #15803d; } .fin-grade.gB { background: #4338ca; } .fin-grade.gC { background: #b45309; } .fin-grade.gD { background: #c2410c; } .fin-grade.gE { background: #b91c1c; }
+.fin-co { font-size: 22px; font-weight: 800; } .fin-gt { font-size: 17px; font-weight: 700; margin-top: 2px; } .fin-lead { margin-top: 4px; color: var(--tx2); font-size: 15px; }
+.fin-kpi { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+.fin-kpi div { background: var(--surf-3); border-radius: 12px; padding: 10px 14px; } .fin-kpi small { display: block; color: var(--tx3); font-size: 12px; font-weight: 600; } .fin-kpi b { font-size: 19px; font-weight: 800; overflow-wrap: anywhere; }
+.fin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; align-items: start; }
+.fin-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--card); } .fin-card h3 { font-size: 15px; margin: 0 0 8px; } .fin-card h3:not(:first-child) { margin-top: 14px; }
+.fin-bar { margin-bottom: 10px; } .fin-bar > div:first-child { display: flex; justify-content: space-between; font-size: 14px; } .fin-bar small { color: var(--tx3); font-size: 12.5px; }
+.fin-track { height: 9px; border-radius: 5px; background: var(--line2); margin: 4px 0; overflow: hidden; } .fin-track i { display: block; height: 100%; background: var(--acc); border-radius: 5px; }
+.fin-chart { width: 100%; height: auto; display: block; } .fin-leg { display: flex; gap: 14px; font-size: 12.5px; color: var(--tx2); margin-top: 2px; } .fin-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+.fin-tl, .fin-dec { list-style: none; display: flex; flex-direction: column; gap: 8px; } .fin-tl li, .fin-dec li { display: flex; flex-direction: column; font-size: 14px; border-left: 3px solid var(--acc); padding-left: 10px; }
+.fin-tl span { font-size: 12px; color: var(--tx3); font-weight: 600; } .fin-tl small, .fin-dec small { color: var(--tx3); font-size: 12.5px; } .fin-dec span { color: var(--tx2); font-size: 13.5px; }
+.fin-ach { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; } .fin-ach li { font-size: 12.5px; padding: 3px 10px; border-radius: 14px; background: var(--surf-3); color: var(--tx3); } .fin-ach li.on { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+.fin-adv ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; } .fin-adv { margin-bottom: 12px; }
+.fin-act { margin-top: 8px; }
+@media (max-width: 900px) { .fin-kpi { grid-template-columns: repeat(2, 1fr); } .fin-grid { grid-template-columns: 1fr; } .fin-top { flex-direction: column; align-items: flex-start; } }

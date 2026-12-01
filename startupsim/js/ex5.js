@@ -215,7 +215,7 @@ reg({
       ${rows.length ? `<h3 class="h4s mt">Що відповіли кандидати</h3><div class="xscroll"><table class="xtable"><thead><tr><th>Запитання</th>${CAND.map(c => `<th>${c.n}</th>`).join('')}</tr></thead><tbody>${rows.map(q => `<tr><th scope="row">${esc(q.t)}${q.why ? `<small class="x-tip warn" style="display:block">${esc(q.why)}</small>` : ''}</th>${CAND.map(c => { const [txt, kind] = answerOf(c, q), [tl, tc] = TAG[kind]; return `<td><p class="sm">${esc(txt)}</p>${tg5(tl, tc)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="sm muted mt">Поки що ви нікого не розпитали.</p>'}`, { ic: 'mic' })}
     ${box('3. Референс: одна перевірка', `<p class="hl5">Можна зателефонувати колишньому керівникові лише <b>одного</b> кандидата: це забирає час. Кого перевірите?</p>
       <div class="xrow">${CAND.map(c => xp('hiring', 'ref', c.n, c.n, d.ref === c.n)).join('')}</div>
-      ${d.ref ? `<p class="x-tip">${icon('info', 16)}<span>${esc(CAND.find(c => c.n === d.ref).ref)}</span></p>` : ''}`, { ic: 'phone' })}
+      ${CAND.find(c => c.n === d.ref) ? `<p class="x-tip">${icon('info', 16)}<span>${esc(CAND.find(c => c.n === d.ref).ref)}</span></p>` : ''}`, { ic: 'phone' })}
     ${box('4. Вибір', `<p class="hl5">Порівняйте кандидатів за своїми вимогами й бюджетом і оберіть одного.</p>
       <div class="xg c2">${CAND.map(c => { const ok = okPrice(S, d, c); return `<article class="nmcard ${d.pick === c.n ? 'fin' : ''}"><header><span class="pav sm" style="--h:${hash(c.n) % 360}">${c.n[0]}</span><b>${c.n}</b></header><p class="sm"><b>Резюме:</b> ${esc(c.cv)}</p><p class="sm">Хоче: <b>${money0(salOf(S, d, c))}</b> на місяць ${ok ? tg5('у бюджеті', 'g') : tg5('дорожче за бюджет', 'r')}</p>${xp('hiring', 'pick', c.n, d.pick === c.n ? 'Обрано' : 'Обрати', d.pick === c.n)}</article>`; }).join('')}</div>
       ${xin('hiring', 'why', d, { label: 'Чому саме цей кандидат?', area: true, rows: 2, max: 240, cls: 'mt', ph: 'Обираю цього кандидата, тому що… Ризик: …' })}`, { ic: 'users' })}`;
@@ -237,8 +237,8 @@ reg({
     if (ill) return { ok: false, msg: 'Серед запитань є такі, що ставити не можна: приберіть їх і поставте інші' };
     if (rel < 2) return { ok: false, msg: 'Поставте хоча б два запитання, що перевіряють ваші вимоги' };
     if (!d.ref) return { ok: false, msg: 'Перевірте референс одного кандидата' };
-    if (!d.pick) return { ok: false, msg: 'Оберіть кандидата' };
     const c = CAND.find(x => x.n === d.pick);
+    if (!c) return { ok: false, msg: 'Оберіть кандидата' };
     if (!okPrice(S, d, c)) return { ok: false, msg: 'Кандидат відмовився: він просить більше, ніж ваш бюджет. Підніміть бюджет або оберіть іншого' };
     if (len(d.why) < 20) return { ok: false, msg: 'Поясніть свій вибір' };
     const fits = CAND.filter(x => okPrice(S, d, x)).map(x => fitOf(d, x)), best = Math.max(...fits), mine = fitOf(d, c);

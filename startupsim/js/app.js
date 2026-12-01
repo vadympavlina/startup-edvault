@@ -12,6 +12,7 @@ import { moneyViews, moneyActs, moneyIns } from './v-money.js';
 import { peopleViews, peopleActs, peopleIns } from './v-people.js';
 import { STAGES, stageInfo, viewStage, isOpen, unlock, syncStage, ADVANCED_VIEWS, isSimple, suggestHours, simOn } from './stages.js';
 import { stageBar } from './v-stages.js';
+import { finaleData, finaleHead, finaleHtml, finaleImage } from './finale.js';
 import { liveState, paintLive, forecast, TICKS, pendingLetters } from './live.js';
 import { newlyDone } from './missions.js';
 import { cityCelebrate } from './city.js';
@@ -396,13 +397,21 @@ function weekModal(rep) {
   modal({ title: `Тиждень ${rep.week + 1} завершено`, cls: 'week', html, onClose: () => { if (rep.over || S.s.over) ending(); } });
 }
 function ending() {
-  const s = S.s, o = s.over; if (!o) return;
-  const val = S.valuation(), stake = S.stake();
-  const T = { bankrupt: ['Компанія закрилася', `Через ${o.week} ${plural(o.week, 'тиждень', 'тижні', 'тижнів')} гроші закінчилися. Це трапляється з більшістю стартапів — і кожен такий досвід вчить. Подивіться у звіті, що пішло не так.`],
-    sold: ['Компанію продано!', `Ви продали компанію за ${money(o.value)}. Ваша частка ${pct(stake, 1)} — це ${money(o.value * stake)}. Успішний вихід!`],
-    time: ['Два роки позаду', `Компанія жива. Оцінка — ${money(val)}, ваша частка ${pct(stake, 1)} ≈ ${money(val * stake)}.`] }[o.kind];
-  modal({ title: T[0], cls: `ending ${o.kind}`, html: `<p>${esc(T[1])}</p><p class="sm muted">Збережіть результат у файл — його можна здати викладачеві або відкрити пізніше.</p><div class="row end gap wrap"><button class="btn" data-act-end="new">Нова гра</button><button class="btn" data-act-end="file">${icon('save', 16)} Зберегти у файл</button><button class="btn primary" data-act-end="report">Підсумковий звіт</button></div>`,
-    onOpen: api => api.el.addEventListener('click', e => { const b = e.target.closest('[data-act-end]'); if (!b) return; if (b.dataset.actEnd === 'file') { saveFile(); return; } api.close(); if (b.dataset.actEnd === 'report') C.go('report'); else startWizard(); }) });
+  const s = S.s; if (!s.over) return;
+  const d = finaleData(S), [title] = finaleHead(d);
+  modal({ title, cls: `finale ${s.over.kind}`, wide: true, html: finaleHtml(d),
+    onOpen: api => { setTimeout(() => { const b = api.el.querySelector('.md-b'); if (b) b.scrollTop = 0; }, 60); api.el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-act-end]'); if (!b) return;
+      const k = b.dataset.actEnd;
+      if (k === 'file') { saveFile(); return; }
+      if (k === 'image') {
+        b.disabled = true;
+        try { const blob = await finaleImage(d), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pidsumok-${(s.company.name || 'startup').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+        finally { b.disabled = false; }
+        return;
+      }
+      api.close(); if (k === 'report') C.go('report'); else startWizard();
+    }); } });
 }
 
 /* ═════════ запуск симуляції ═════════ */
