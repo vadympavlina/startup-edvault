@@ -13,6 +13,7 @@ import { peopleViews, peopleActs, peopleIns } from './v-people.js';
 import { STAGES, stageInfo, viewStage, isOpen, unlock, syncStage, ADVANCED_VIEWS, isSimple, suggestHours, simOn } from './stages.js';
 import { stageBar } from './v-stages.js';
 import { finaleData, finaleHead, finaleHtml, finaleImage } from './finale.js';
+import { deckFile } from './deck.js';
 import { liveState, paintLive, forecast, TICKS, pendingLetters } from './live.js';
 import { newlyDone } from './missions.js';
 import { cityCelebrate } from './city.js';
@@ -216,6 +217,8 @@ function morePop() {
   return `<div class="more-pop" role="menu"><div class="founder"><span class="av">${esc(s.founder.name.split(' ').map(x => x[0]).join('').slice(0, 2))}</span><div><b>${esc(s.founder.name)}</b><small>${BACKGROUNDS[s.founder.bg].t} · ${pct(S.stake(), 0)} компанії</small></div></div>
     <button role="menuitem" data-act="openFile">${icon('open', 16)} Відкрити гру з файлу</button>
     <button role="menuitem" data-act="go" data-to="report">${icon('award', 16)} Підсумковий звіт</button>
+    <button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію</button>
+    ${simOn(S) && !s.over ? `<button role="menuitem" data-act="stopSim">${icon('flag', 16)} Завершити симуляцію</button>` : ''}
     <button role="menuitem" data-act="go" data-to="help">${icon('book', 16)} Довідник і словник</button>
     <button role="menuitem" data-act="simple" aria-pressed="${isSimple(S)}">${icon(isSimple(S) ? 'check' : 'wrench', 16)} ${isSimple(S) ? 'Простий режим увімкнено' : 'Увімкнути простий режим'}</button>
     <button role="menuitem" data-act="newGame">${icon('refresh', 16)} Нова гра</button>
@@ -396,6 +399,21 @@ function weekModal(rep) {
     <div class="row end gap"><button class="btn primary" data-md-close autofocus>${rep.over ? 'Підсумки' : `Тиждень ${s.week + 1}`} ${icon('right', 16)}</button></div>`;
   modal({ title: `Тиждень ${rep.week + 1} завершено`, cls: 'week', html, onClose: () => { if (rep.over || S.s.over) ending(); } });
 }
+async function downloadDeck(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const f = await deckFile(S), a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    toast(`Презентація збережена: ${f.slides} слайдів. Відкрийте файл у браузері, F — на весь екран.`, 'good');
+  } catch (e) { toast('Не вдалося зібрати презентацію. Спробуйте ще раз.', 'bad'); console.error(e); }
+  finally { if (btn) btn.disabled = false; }
+}
+async function stopSim() {
+  if (!simOn(S) || S.s.over) return;
+  const ok = await confirmBox('Завершити симуляцію?', 'Завершити', { danger: true, sub: 'Гра зупиниться, ви побачите підсумок і зможете завантажити презентацію. Продовжити цю гру буде не можна, але можна почати нову.' });
+  if (!ok) return;
+  if (lvTimer) lvStop();
+  S.s.over = { kind: 'stopped', week: S.s.week }; save(); render(); ending();
+}
 function ending() {
   const s = S.s; if (!s.over) return;
   const d = finaleData(S), [title] = finaleHead(d);
@@ -404,6 +422,7 @@ function ending() {
       const b = e.target.closest('[data-act-end]'); if (!b) return;
       const k = b.dataset.actEnd;
       if (k === 'file') { saveFile(); return; }
+      if (k === 'deck') { await downloadDeck(b); return; }
       if (k === 'image') {
         b.disabled = true;
         try { const blob = await finaleImage(d), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pidsumok-${(s.company.name || 'startup').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
@@ -586,6 +605,8 @@ document.addEventListener('click', e => {
   if (k === 'liveFf') return liveFf(a.dataset.n);
   if (k === 'liveToggle') { if (LV().run !== 'pause') return lvStop(); if (!lvCan()) return; S.s.flags.weekDone = true; return lvRun('play', Infinity, 1200); }
   if (k === 'startSim') return startSim();
+  if (k === 'deck') { ui.more = false; topbar(); return downloadDeck(); }
+  if (k === 'stopSim') { ui.more = false; topbar(); return stopSim(); }
   if (k === 'more') { ui.more = !ui.more; topbar(); return; }
   if (k === 'simple') { S.s.flags.simple = !isSimple(S); ui.more = false; render(); toast(isSimple(S) ? 'Простий режим: складні розрахунки й необов\'язкові розділи сховано' : 'Повний режим: відкрито всі розрахунки й розділи', 'good'); return; }
   if (k === 'autoHours') return C.suggestHours();

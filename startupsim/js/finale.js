@@ -20,7 +20,7 @@ export function finaleData(S) {
   const hw = S.I.kind === 'hardware' || s.flags.format === 'physical';
 
   const scores = [
-    { k: 'Виживання', v: o.kind === 'bankrupt' ? Math.round(clamp(weeks / WEEKS * 50)) : 100, d: o.kind === 'bankrupt' ? `Компанія працювала ${weeks} із ${WEEKS} тижнів.` : o.kind === 'sold' ? 'Ви довели компанію до продажу.' : `Компанія дожила до кінця ${WEEKS} тижнів.` },
+    { k: 'Виживання', v: o.kind === 'bankrupt' ? Math.round(clamp(weeks / WEEKS * 50)) : o.kind === 'stopped' ? Math.round(clamp(weeks / WEEKS * 100)) : 100, d: o.kind === 'bankrupt' ? `Компанія працювала ${weeks} із ${WEEKS} тижнів.` : o.kind === 'stopped' ? `Ви завершили симуляцію на ${weeks}-му тижні із ${WEEKS}.` : o.kind === 'sold' ? 'Ви довели компанію до продажу.' : `Компанія дожила до кінця ${WEEKS} тижнів.` },
     { k: 'Клієнти', v: Math.round(clamp(Math.log10(1 + (hw ? Math.max(paid, (last.units || 0) * 4) : paid)) / Math.log10(301) * 100)), d: `${paid} платних із ${users} активних.` },
     { k: 'Гроші', v: Math.round(clamp(profitShare * 70 + (s.cash > 0 ? 30 * clamp(s.cash / Math.max(100000, S.fixedCosts() * 26), 0, 1) : 0))), d: `${profitWeeks} прибуткових тижнів, на рахунку ${money(s.cash)}.` },
     { k: 'Продукт і команда', v: Math.round(clamp((clamp((nps + 100) / 2) + clamp(last.quality || 0) + clamp(s.team.length * 25)) / 3)), d: `NPS ${nps}, якість ${Math.round(last.quality || 0)}%, у команді ${s.team.length + 1} ${plural(s.team.length + 1, 'людина', 'людини', 'людей')}.` },
@@ -60,6 +60,7 @@ export function finaleData(S) {
 const HEAD = {
   bankrupt: d => ['Компанія закрилася', `Через ${d.weeks} ${plural(d.weeks, 'тиждень', 'тижні', 'тижнів')} гроші закінчилися. Це трапляється з більшістю стартапів: помилки в симуляції нічого не коштують, а вчать так само.`],
   sold: d => ['Компанію продано!', `Ви продали «${d.company}». Ваша частка ${pct(d.stake, 1)} принесла ${money(d.val * d.stake)} за оцінки ${money(d.val)}. Успішний вихід!`],
+  stopped: d => ['Симуляцію завершено', `Ви самі завершили симуляцію на ${d.weeks}-му тижні. Компанія жива: оцінка ${money(d.val)}, ваша частка ${pct(d.stake, 1)} ≈ ${money(d.val * d.stake)}.`],
   time: d => ['Два роки позаду', `Компанія жива. Оцінка ${money(d.val)}, ваша частка ${pct(d.stake, 1)} ≈ ${money(d.val * d.stake)}.`],
 };
 export const finaleHead = d => HEAD[d.kind](d);
@@ -92,7 +93,7 @@ export function finaleHtml(d) {
       <h3>Досягнення: ${d.ach} із ${d.achAll}</h3><ul class="fin-ach">${d.achList.map(a => `<li class="${a.got ? 'on' : ''}" title="${esc(a.d)}">${esc(a.t)}</li>`).join('')}</ul></div></section>
     <section class="fin-card fin-adv"><h3>Що можна було зробити інакше</h3><ul>${d.advice.map(a => `<li>${esc(a)}</li>`).join('')}</ul></section>
     <p class="sm muted">Збережіть результат у файл або завантажте картинку: її можна здати викладачеві.</p>
-    <div class="row end gap wrap fin-act"><button class="btn" data-act-end="new">Нова гра</button><button class="btn" data-act-end="file">Зберегти у файл</button><button class="btn" data-act-end="image">Завантажити картинку 16:9</button><button class="btn primary" data-act-end="report">Звіт для викладача</button></div></div>`;
+    <div class="row end gap wrap fin-act"><button class="btn" data-act-end="new">Нова гра</button><button class="btn" data-act-end="file">Зберегти у файл</button><button class="btn" data-act-end="image">Картинка 16:9</button><button class="btn primary" data-act-end="deck">Завантажити презентацію</button><button class="btn" data-act-end="report">Звіт для викладача</button></div></div>`;
 }
 
 /* ═════════ картинка 16:9 ═════════ */

@@ -2,6 +2,7 @@
 //   node tests/startup-finale-e2e.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { startServer, launch, newPage, step } from './_harness.mjs';
 
 const server = await startServer();
@@ -42,6 +43,40 @@ await step('картинка 16:9: завантаження PNG 1920×1080', asy
   const d = await dl; const f = await d.path(); const b = readFileSync(f);
   assert.equal(b.subarray(1, 4).toString(), 'PNG');
   assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [1920, 1080]);
+});
+await step('«Завершити симуляцію» у меню: підтвердження, кінцівка «завершено достроково»', async () => {
+  await close();
+  await p.evaluate(() => { const S = window.Startup.sim; S.s.over = null; S.s.flags.simStarted = true; window.Startup.C.render(); });
+  await p.click('[data-act="more"]'); await p.click('[data-act="stopSim"]');
+  await p.locator('.md', { hasText: 'Завершити симуляцію?' }).waitFor();
+  await p.click('.md .btn.danger');
+  await p.locator('.md.finale').waitFor();
+  assert.equal(await p.evaluate(() => window.Startup.sim.s.over?.kind), 'stopped');
+  assert.match(await p.locator('.md.finale').innerText(), /Симуляцію завершено/);
+});
+await step('презентація: файл, слайди, екранування імені, навігація і друк', async () => {
+  await p.evaluate(() => { window.Startup.sim.s.company.name = '<img src=x onerror=alert(1)>Z'; });
+  const dl = p.waitForEvent('download');
+  await p.click('[data-act-end="deck"]');
+  const d = await dl, f = tmpdir() + '/deck-test-' + Date.now() + '.html'; await d.saveAs(f); const html = readFileSync(f, 'utf8');
+  assert.match(d.suggestedFilename(), /^prezentatsiya-.*\.html$/);
+  assert.ok((html.match(/<section class="slide/g) || []).length >= 15, 'не менше 15 слайдів');
+  assert.ok(!html.includes('<img src=x onerror'), 'ім’я компанії екрановано');
+  assert.ok(html.includes('&lt;img src=x'), 'екранований текст на місці');
+  assert.doesNotMatch(html, /undefined|NaN|\[object/);
+  assert.match(html, /@media print/); assert.match(html, /font-face/);
+  const pg = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const pe = []; pg.on('pageerror', e => pe.push(e.message)); pg.on('dialog', x => { pe.push('dialog'); x.dismiss(); });
+  await pg.goto('file://' + f);
+  const n = await pg.locator('.slide').count();
+  assert.equal(await pg.locator('.slide.on').count(), 1);
+  await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('ArrowRight');
+  assert.match(pg.url(), /#3$/);
+  await pg.keyboard.press('End'); assert.match(pg.url(), new RegExp('#' + n + '$'));
+  await pg.keyboard.press('o'); assert.equal(await pg.locator('.ov.show').count(), 1);
+  assert.equal(await pg.locator('.ov li').count(), n);
+  assert.deepEqual(pe, []);
+  await pg.close();
 });
 await step('«Нова гра» відкриває майстер, «Звіт» — розділ звіту', async () => {
   await p.click('.md.finale [data-act-end="report"]');
