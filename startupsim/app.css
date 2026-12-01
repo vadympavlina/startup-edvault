@@ -889,3 +889,11 @@ body.simple .adv { display: none; }
 .ms-b i { display: block; height: 100%; background: #1e8f5a; transition: width .4s; }
 .ms-n { font-size: 12px; color: var(--tx3); }
 .ms-all { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 600; }
+
+.cb-pcs { display: grid; gap: 6px; }
+.cb-pc { display: grid; gap: 2px; text-align: left; border: 2px solid var(--ink); border-radius: 10px; background: #fff; padding: 8px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+.cb-pc:hover { background: #f3f6ff; } .cb-pc.on { background: #e6ecff; box-shadow: 0 0 0 3px var(--bc); }
+.cb-pc small { font-size: 12px; color: var(--tx3); } .cb-pc em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--ink); }
+.cb-ord { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .cb-ord .btn { display: grid; gap: 0; text-align: center; padding: 6px; } .cb-ord small { font-size: 12px; color: var(--tx3); }
+.cb-warn { background: #ffe8e4; color: #8a2a1f; }
+.cb-sl { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }

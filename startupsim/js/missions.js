@@ -16,9 +16,12 @@ export const MISSIONS = [
   ['nps30', 'Клієнти вас люблять', 'NPS від 30: якісний продукт і добра підтримка.', S => [Math.max(0, S.nps()), 30]],
   ['runway16', 'Запас на чотири місяці', 'Грошей має вистачати хоча б на 16 тижнів.', S => { const r = S.runwayWeeks(); return [r === Infinity ? 16 : Math.min(16, Math.max(0, Math.floor(r))), 16]; }],
   ['users1000', '1000 клієнтів', 'Справжній масштаб: час міняти сервери й команду.', S => [S.activeUsers(), 1000]],
+  // лише для фізичного формату
+  ['order1', 'Перша партія товару', 'На складі замовте товар: без запасу покупці йдуть без покупки.', S => [S.s.phys?.orders || 0, 1], 'physical'],
+  ['second', 'Друга точка', 'Відкрийте другу точку в магазині: масштаб потребує грошей.', S => [(S.s.phys?.points || 1) >= 2 ? 1 : 0, 1], 'physical'],
 ];
 const was = (S, id) => !!S.s.flags.missions?.[id]; // читання не створює стан: інакше перший показ карточки стирав би «мовчання» для старих збережень
-export const missionState = S => MISSIONS.map(([id, t, d, f]) => { const [c, g] = f(S); return { id, t, d, c: Math.min(c, g), g, ok: c >= g, was: was(S, id) }; });
+export const missionState = S => MISSIONS.filter(m => !m[4] || m[4] === S.s.flags.format).map(([id, t, d, f]) => { const [c, g] = f(S); return { id, t, d, c: Math.min(c, g), g, ok: c >= g, was: was(S, id) }; });
 // відмічає щойно виконані й повертає їх (викликається поза розміткою)
 export function newlyDone(S) {
   const first = !S.s.flags.missions, out = [], d = (S.s.flags.missions ||= {});

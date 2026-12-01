@@ -4,6 +4,7 @@ import { esc } from './ui.js';
 import { icon } from './icons.js';
 import { money, num, pct, HOURS } from './sim.js';
 import { CHANNELS } from './data.js';
+import { LOC, OPEN, SUP, ORDERS, SECOND_POINT, phys, rentNow, trafficNow, ownStock } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -12,6 +13,15 @@ export const BP = {
   srv: { n: 'Сервери', c: '#2f8f83', d: 'Інфраструктура: витримує чи ні велику кількість клієнтів.', go: 'product', goT: 'До продукту' },
   mkt: { n: 'Маркетинг', c: '#e8833a', d: 'Скільки грошей і сил ідуть на привернення клієнтів.', go: 'marketing', goT: 'До реклами' },
   sup: { n: 'Підтримка', c: '#1f9d6a', d: 'Люди, що відповідають клієнтам і тримають їх задоволеними.', go: 'team', goT: 'До команди' },
+};
+// фізичний формат: інші назви, ті самі місця
+const PHP = {
+  hq: { n: 'Офіс', d: 'Ваш час, цільові покупці й листи, що чекають рішення.' },
+  app: { n: 'Магазин', d: 'Локація, години роботи, ціна й друга точка.', go: 'pricing', goT: 'До цін', c: '#c0508f' },
+  dev: { n: 'Виробництво', d: 'Що вдосконалює команда в товарі.', c: '#7a6a55' },
+  srv: { n: 'Склад', d: 'Запас товару, постачальник і замовлення.', c: '#8a8f99', go: 'dash', goT: 'На головну' },
+  mkt: { n: 'Реклама', d: 'Вивіски й реклама привертають покупців.' },
+  sup: { n: 'Доставка', d: 'Скільки товару в дорозі й що з поставкою.', c: '#2f8f83' },
 };
 const HR = [['product', 'Продукт', 'code'], ['customers', 'Клієнти', 'users'], ['content', 'Соцмережі', 'heart'], ['sales', 'Продажі', 'phone'], ['invest', 'Інвестори', 'handshake'], ['freelance', 'Підробіток', 'laptop'], ['rest', 'Відпочинок', 'sun']];
 const tile = (l, v, cls = '') => `<div class="cb-t"><small>${esc(l)}</small><b class="${cls}">${v}</b></div>`;
@@ -67,12 +77,37 @@ function srv(S) {
   <div class="cb-bar big"><i style="width:${load}%;${load > 70 ? 'background:#d64545' : ''}"></i></div>
   ${infra ? info('Масштабування серверів уже зроблено: сервіс витримає наплив.') : info('Коли клієнтів стане багато, базові сервери можуть не впоратись. Функція «Масштабування серверів» у розробці це виправить.')}`;
 }
+
+const card = (act, k, on, t, d, extra = '') => `<button type="button" class="cb-pc ${on ? 'on' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${on}"><b>${esc(t)}</b><small>${esc(d)}</small>${extra}</button>`;
+function shopP(S) {
+  const p = phys(S), s = S.s, k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
+  return `<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('Оренда й зміни', money(rentNow(S)))}${tile('Точок', p.points)}</div>
+  ${sec('Де магазин')}<div class="cb-pcs">${Object.entries(LOC).map(([id, l]) => card('phLoc', id, p.loc === id, l.t, l.d, `<em>оренда ${money(l.rent)}, потік ×${l.traffic}</em>`)).join('')}</div>
+  ${sec('Години роботи')}<div class="cb-pcs">${Object.entries(OPEN).map(([id, o]) => card('phOpen', id, p.open === id, o.t, o.d, `<em>${o.cost ? '+' + money(o.cost) + ' на тиждень' : 'без доплат'}, потік ×${o.traffic}</em>`)).join('')}</div>
+  ${sec('Ціна для «' + G.short + '»')}<div class="cb-sl"><input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
+  ${sec('Масштабування')}${p.points >= 2 ? info('Друга точка працює: потік більший на 60%, але оренда подвоєна.') : `<div class="cb-l"><b>${icon('building', 15)} Друга точка</b><p>Відкрийте точку в іншому районі: потік ще на 60% більший, але оренда подвоїться. Потрібно ${money(SECOND_POINT)}.</p><button class="btn sm primary" data-act="phSecond" ${s.cash >= SECOND_POINT ? '' : 'disabled'}>${icon('plus', 14)} Відкрити за ${money(SECOND_POINT)}</button></div>`}`;
+}
+function storeP(S) {
+  const p = phys(S), own = ownStock(S), eng = S.s.stock?.units || 0, st = own ? p.stock : eng, lim = 120, pct2 = Math.min(100, Math.round(st / lim * 100)), last = p.last;
+  if (!own) return `<div class="cb-ts">${tile('Запас', st + ' шт.', st < 15 ? 'bad' : 'good')}${tile('Постачальник', 'у розділі')}${tile('Точок', p.points)}</div>${info('Для пристроїв склад і партії ведуться в розділі «Склад і виробництво».')}`;
+  return `<div class="cb-ts">${tile('Запас', st + ' шт.', st < 15 ? 'bad' : 'good')}${tile('У дорозі', p.incoming + ' шт.')}${tile('Втрачено', (last?.lost || 0) + ' шт.', last?.lost ? 'bad' : '')}</div>
+  <div class="cb-bar big" role="meter" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${st}" aria-label="Запас товару"><i style="width:${pct2}%;${st < 15 ? 'background:#d64545' : ''}"></i></div>
+  ${st < 15 ? `<p class="cb-i cb-warn">${icon('alert', 15)}<span>Товар закінчується: покупці йтимуть без покупки. Замовте партію.</span></p>` : ''}
+  ${sec('Замовити партію')}<div class="cb-ord">${ORDERS.map(n => `<button class="btn sm" data-act="phOrder" data-n="${n}" ${S.s.cash >= n * SUP[p.sup].price ? '' : 'disabled'}><b>${n} шт.</b><small>${money(n * SUP[p.sup].price)}</small></button>`).join('')}</div>
+  ${p.incoming ? info('Замовлення в дорозі приїде наступного тижня' + (SUP[p.sup].late > .1 ? ', але цей постачальник інколи затримує.' : '.')) : info('Замовляйте заздалегідь: товар приїжджає лише наступного тижня.')}
+  ${sec('Постачальник')}<div class="cb-pcs">${Object.entries(SUP).map(([id, o]) => card('phSup', id, p.sup === id, o.t, o.d, `<em>${money(o.price)} за штуку</em>`)).join('')}</div>`;
+}
+function deliveryP(S) {
+  const p = phys(S), team = S.s.team.filter(m => !m.leaving && m.role === 'support');
+  return `<div class="cb-ts">${tile('У дорозі', p.incoming + ' шт.')}${tile('Кур’єрів', team.length)}${tile('Запас', p.stock + ' шт.', p.stock < 15 ? 'bad' : 'good')}</div>${info(p.incoming ? 'Фургон їде зі складу в магазин: подивіться на карту.' : 'Зараз нічого не їде. Замовте партію на складі.')}`;
+}
 const BODY = { hq, app, dev, srv, mkt, sup };
+const BODY_P = { ...BODY, app: shopP, srv: storeP, sup: deliveryP };
 
 export function buildingPanel(S, key) {
-  const b = BP[key]; if (!b) return '';
+  const phy = S.s.flags.format === 'physical', b = BP[key] && { ...BP[key], ...(phy ? PHP[key] : {}) }; if (!b) return '';
   return `<aside class="lv-side cb" aria-label="${esc(b.n)}" style="--bc:${b.c}">
     <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(b.d)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
-    <div class="cb-b">${BODY[key](S)}</div>
+    <div class="cb-b">${(phy ? BODY_P : BODY)[key](S)}</div>
     <button class="btn sm" data-act="go" data-to="${b.go}">${esc(b.goT)}</button></aside>`;
 }

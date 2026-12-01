@@ -44,7 +44,7 @@ export function liveHome(S, ui) {
       ${L.panel ? buildingPanel(S, L.panel) : `<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
     <div id="lv-note" role="status" aria-live="polite"></div>
     <div class="kpis"><div class="kpi"><span class="kpi-l">Гроші</span><b>${money(s.cash)}</b><small>${last && prev ? (net >= 0 ? '+' : '−') + money(Math.abs(Math.round(net / 7))).replace(' ₴', '') + ' ₴ за день' : 'на рахунку зараз'}</small></div>
-      <div class="kpi"><span class="kpi-l">Клієнти</span><b>${num(S.activeUsers())}</b><small>платять: ${num(S.paidUsers())}</small></div>
+      <div class="kpi"><span class="kpi-l">${s.flags.format === 'physical' ? 'Покупці' : 'Клієнти'}</span><b>${num(S.activeUsers())}</b><small>платять: ${num(S.paidUsers())}</small></div>
       <div class="kpi"><span class="kpi-l">Виручка за тиждень</span><b>${money(last?.rev || 0)}</b><small>${prev ? 'минулого: ' + money(prev.rev) : 'ще немає даних'}</small></div>
       <div class="kpi ${rw < 8 ? 'bad' : rw < 16 ? 'warn' : ''}"><span class="kpi-l">Вистачить грошей на</span><b>${rw === Infinity ? 'заробляємо' : rw > 104 ? '2+ роки' : Math.max(0, Math.floor(rw)) + ' тиж.'}</b><small>через місяць близько ${money(fc.cash)}</small></div></div></section>`;
 }

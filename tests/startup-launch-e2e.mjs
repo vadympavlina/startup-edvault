@@ -39,7 +39,7 @@ await step('після 10 етапів з’являється «Запусти�
 
 await step('запуск: тижні стартують, кнопка тижня з’являється, підказка «як працює тиждень»', async () => {
   assert.equal(await p.locator('[data-launch]').isDisabled(), true, 'без вибору формату запуск закритий');
-  assert.equal(await p.locator('[data-fmt="physical"]').isDisabled(), true, 'фізичний формат поки недоступний');
+  assert.equal(await p.locator('[data-fmt="physical"]').isDisabled(), false, 'обидва формати доступні');
   await p.click('[data-fmt="online"]');
   assert.equal(await p.locator('[data-launch]').isDisabled(), false);
   await p.click('[data-launch]');

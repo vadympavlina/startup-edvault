@@ -15,6 +15,7 @@ import { stageBar } from './v-stages.js';
 import { liveState, paintLive, forecast, TICKS, pendingLetters } from './live.js';
 import { newlyDone } from './missions.js';
 import { cityCelebrate } from './city.js';
+import { physicalWeek, setLoc, setOpen, setSup, order, openSecond } from './physical.js';
 import { exViews, exActs, installEx, goalNow, STAGE_T, exOf, exDone, exStars, stars } from './ex-core.js';
 import './ex1.js';
 import './ex-need.js';
@@ -36,7 +37,9 @@ import './ex10.js';
 
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
-const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; render(); }, bpClose: () => { LV().panel = ''; render(); } };
+const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; render(); }, bpClose: () => { LV().panel = ''; render(); },
+  phLoc: (_, el) => { setLoc(S, el.dataset.k); save(); render(); }, phOpen: (_, el) => { setOpen(S, el.dataset.k); save(); render(); }, phSup: (_, el) => { setSup(S, el.dataset.k); save(); render(); },
+  phOrder: (_, el) => { const r = order(S, +el.dataset.n); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); }, phSecond: () => { const r = openSecond(S); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); } };
 const INS = { ...coreIns, ...marketIns, ...moneyIns, ...peopleIns };
 // чотири вкладки й пошта; розділи всередині вкладки — другим рядком
 const TABS = [
@@ -289,6 +292,7 @@ function weekCore() {
   for (const [k, v] of Object.entries(suggestHours(S, stageInfo(S).cur))) S.setHours(k, v); // години розподіляються самі під поточний етап
   try { const cur = localStorage.getItem(KEY); if (cur && !stale) localStorage.setItem(BAK_KEY, cur); } catch { /* немає місця: резервна копія не обов'язкова */ } // копія на початок тижня: її можна відновити, якщо щось зламається
   const rep = S.endWeek();
+  if (s.flags.format === 'physical') physicalWeek(S); // оренда, потік, запас: шар фізичного формату
   const gs = goalNow(S);
   if (gs && !gs.g.done && gs.status === 'done') { gs.g.done = true; S.mail({ from: 'Наставниця Ірина', kind: 'mentor', title: 'Ціль досягнуто!', body: `Ви досягли своєї SMART-цілі: ${gs.g.text}. Саме так працюють вимірні цілі: їх видно, і ними можна пишатися. Поставте нову, трохи амбітнішу.` }); toast('SMART-ціль досягнуто!', 'good'); }
   else if (gs && gs.status === 'late' && !gs.g.left) { gs.g.left = true; S.mail({ from: 'Наставниця Ірина', kind: 'mentor', title: 'Термін цілі минув', body: `Ціль «${gs.g.text}» не досягнуто в строк. Це нормально: подумайте, що завадило — ціль була завеликою, чи бракувало дій? Поставте нову ціль у вправі SMART.` }); }
@@ -410,9 +414,9 @@ function startSim() {
     <h3 class="fmt-h">Який у вас бізнес?</h3><p class="sm muted">Від відповіді залежить, як виглядає й працює симуляція. Оберіть один варіант.</p>
     <div class="fmt" role="radiogroup" aria-label="Формат бізнесу">
       <button type="button" class="fmt-o" role="radio" aria-checked="false" data-fmt="online"><span class="fmt-t">${icon('laptop', 20)} Онлайн-бізнес</span><span class="fmt-d">Застосунок, сервіс, підписка. Клієнти приходять через інтернет, ви керуєте продуктом, серверами, рекламою й підтримкою.</span></button>
-      <button type="button" class="fmt-o" role="radio" aria-checked="false" data-fmt="physical" disabled><span class="fmt-t">${icon('building', 20)} Фізичний бізнес <em>Незабаром</em></span><span class="fmt-d">Магазин, кав’ярня, пристрої. Локація, склад, поставки, зміни людей. Ця частина з’явиться наступною.</span></button>
+      <button type="button" class="fmt-o" role="radio" aria-checked="false" data-fmt="physical"><span class="fmt-t">${icon('building', 20)} Фізичний бізнес</span><span class="fmt-d">Магазин, кав’ярня, пристрої. Ви обираєте локацію й години роботи, замовляєте товар на склад, відкриваєте нові точки. Є оренда й запас.</span></button>
     </div>
-    ${S.I.kind === 'hardware' ? `<p class="note">${icon('info', 16)} Ваша ідея, схоже, фізична. Поки її симуляція йде в онлайн-форматі, фізичний режим уже готуємо.</p>` : ''}
+    ${S.I.kind === 'hardware' ? `<p class="note">${icon('info', 16)} Ваша ідея, схоже, фізична: пристрій продається штуками, тож фізичний формат їй підходить найкраще.</p>` : ''}
     ${miss.length ? `<p class="launch-miss"><b>Ще не зроблено (необов’язково):</b> ці справи допоможуть у симуляції, їх можна зробити й потім.</p><ul class="miss-list">${rows}</ul>` : `<p class="note ok">${icon('check', 16)} Ви зробили навіть усі додаткові справи. Чудово!</p>`}
     <div class="row gap wrap"><button class="btn primary" data-launch disabled>${icon('rocket', 16)} Запустити симуляцію</button><button class="btn" data-md-close>Ще підготуюсь</button></div>`,
     onOpen: api => api.el.addEventListener('click', e => {

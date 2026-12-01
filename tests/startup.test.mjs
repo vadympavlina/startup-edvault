@@ -529,7 +529,8 @@ test('місії міста: прогрес без порожніх значен
   const { MISSIONS, missionState, newlyDone, missionsCard } = await import('../startupsim/js/missions.js');
   for (const idea of ['homework', 'plant', 'english', 'booking']) {
     const S = newGame({ idea, seed: 4 });
-    assert.equal(missionState(S).length, MISSIONS.length);
+    assert.equal(missionState(S).length, MISSIONS.filter(m => !m[4]).length, 'онлайн: без фізичних місій');
+    S.s.flags.format = 'physical'; assert.equal(missionState(S).length, MISSIONS.length, 'фізичний: усі місії'); delete S.s.flags.format;
     assert.doesNotMatch(missionsCard(S), /undefined|NaN|Infinity|\[object/, idea);
     S.s.product.launched = true; for (let w = 0; w < 8; w++) smartWeek(S);
     assert.equal(newlyDone(S).length, 0, `${idea}: перший виклик у вже розпочатій грі мовчить`);
@@ -538,4 +539,24 @@ test('місії міста: прогрес без порожніх значен
     const nd = newlyDone(S); assert.ok(nd.some(m => m.id === 'team1') || S.s.flags.missions.team1, `${idea}: місія команди`);
     assert.equal(newlyDone(S).length, 0, 'повторно не відзначається');
   }
+});
+
+test('фізичний формат: локація, години й запас впливають на гроші, замовлення працюють, нічого не ламається для всіх ідей', async () => {
+  const P = await import('../startupsim/js/physical.js');
+  for (const idea of ['homework', 'plant', 'english', 'booking']) {
+    const S = newGame({ idea, seed: 8 }); S.s.product.launched = true; S.s.flags.format = 'physical';
+    for (let w = 0; w < 6; w++) { smartWeek(S); const r = P.physicalWeek(S); assert.ok(r, idea); assert.ok(Number.isFinite(S.s.cash), `${idea}: гроші`); assert.ok(r.stock >= 0, `${idea}: запас не від'ємний`); }
+    // шлях: поліпшення локації змінює оренду й потік
+    P.setLoc(S, 'mall'); assert.ok(P.rentNow(S) >= P.LOC.mall.rent && P.trafficNow(S) > 1.4);
+    P.setLoc(S, 'home'); assert.ok(P.trafficNow(S) < 1);
+    const c0 = S.s.cash, st0 = P.phys(S).stock, o = P.order(S, 50);
+    if (P.ownStock(S)) { assert.equal(o.ok, true); assert.ok(S.s.cash < c0, 'закупівля коштує'); assert.equal(P.phys(S).incoming, 50);
+      S.s.cash = 10; assert.equal(P.order(S, 100).ok, false, 'без грошей не замовити'); }
+    else assert.equal(o.ok, false, 'пристрої мають свій склад');
+    S.s.cash = 500000; assert.equal(P.openSecond(S).ok, true); assert.equal(P.phys(S).points, 2); assert.equal(P.openSecond(S).ok, false);
+    assert.ok(st0 >= 0);
+  }
+  // без запасу покупки втрачаються
+  const S = newGame({ idea: 'homework', seed: 3 }); S.s.product.launched = true; for (let w = 0; w < 5; w++) smartWeek(S);
+  P.phys(S).stock = 0; P.phys(S).incoming = 0; smartWeek(S); const r = P.physicalWeek(S); assert.ok(r.lost >= 0 && r.sold === 0, 'порожній склад: нічого не продано');
 });
