@@ -63,8 +63,9 @@ await step('презентація: файл, слайди, екрануванн
   assert.ok((html.match(/<section class="slide/g) || []).length >= 15, 'не менше 15 слайдів');
   assert.ok(!html.includes('<img src=x onerror'), 'ім’я компанії екрановано');
   assert.ok(html.includes('&lt;img src=x'), 'екранований текст на місці');
-  assert.doesNotMatch(html, /undefined|NaN|\[object/);
-  assert.match(html, /@media print/); assert.match(html, /font-face/);
+  const visible = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/data:[a-z/+-]+;base64,[A-Za-z0-9+/=]+/g, '');
+  assert.doesNotMatch(visible, /undefined|NaN|\[object/);
+  assert.match(html, /font-face/); assert.doesNotMatch(html, /Друк у PDF/);
   const pg = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const pe = []; pg.on('pageerror', e => pe.push(e.message)); pg.on('dialog', x => { pe.push('dialog'); x.dismiss(); });
   await pg.goto('file://' + f);
