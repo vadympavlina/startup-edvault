@@ -217,7 +217,7 @@ function morePop() {
   return `<div class="more-pop" role="menu"><div class="founder"><span class="av">${esc(s.founder.name.split(' ').map(x => x[0]).join('').slice(0, 2))}</span><div><b>${esc(s.founder.name)}</b><small>${BACKGROUNDS[s.founder.bg].t} · ${pct(S.stake(), 0)} компанії</small></div></div>
     <button role="menuitem" data-act="openFile">${icon('open', 16)} Відкрити гру з файлу</button>
     <button role="menuitem" data-act="go" data-to="report">${icon('award', 16)} Підсумковий звіт</button>
-    <button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію</button>
+    ${deckReady() ? `<button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію</button>` : ''}
     ${simOn(S) && !s.over ? `<button role="menuitem" data-act="stopSim">${icon('flag', 16)} Завершити симуляцію</button>` : ''}
     <button role="menuitem" data-act="go" data-to="help">${icon('book', 16)} Довідник і словник</button>
     <button role="menuitem" data-act="simple" aria-pressed="${isSimple(S)}">${icon(isSimple(S) ? 'check' : 'wrench', 16)} ${isSimple(S) ? 'Простий режим увімкнено' : 'Увімкнути простий режим'}</button>
@@ -399,7 +399,10 @@ function weekModal(rep) {
     <div class="row end gap"><button class="btn primary" data-md-close autofocus>${rep.over ? 'Підсумки' : `Тиждень ${s.week + 1}`} ${icon('right', 16)}</button></div>`;
   modal({ title: `Тиждень ${rep.week + 1} завершено`, cls: 'week', html, onClose: () => { if (rep.over || S.s.over) ending(); } });
 }
+// презентація «Мій шлях» з'являється, коли пройдено всі десять етапів (або гру завершено)
+function deckReady() { return !!S.s.over || stageInfo(S).allDone; }
 async function downloadDeck(btn) {
+  if (!deckReady()) { toast('Презентація буде доступна, коли ви пройдете всі десять етапів.', 'bad'); return; }
   if (btn) btn.disabled = true;
   try {
     const f = await deckFile(S), a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
