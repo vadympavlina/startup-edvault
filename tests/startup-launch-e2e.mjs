@@ -29,11 +29,13 @@ await step('після 10 етапів з’являється «Запусти�
     window.Startup.C.render();
   });
   await p.click('[data-act="go"][data-to="dash"] >> nth=0').catch(() => {});
-  await p.waitForSelector('[data-act="startSim"]');
+  await p.waitForSelector('.ws h1');
   assert.match(await p.locator('.ws h1').innerText(), /готовий до запуску/);
+  assert.equal(await p.locator('.ws [data-act="startSim"]').count(), 0, 'на сторінці етапу кнопки запуску немає');
+  assert.match(await p.locator('.ws').innerText(), /три крапки/);
   assert.match(await p.locator('.end-week.prep').innerText(), /10 з 10/);
   for (let i = 0; i < 5 && await p.locator('.md-back').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(150); }
-  await p.click('[data-act="startSim"]'); await p.waitForSelector('.md.simlaunch');
+  await p.click('[data-act="more"]'); await p.click('.more-pop [data-act="startSim"]'); await p.waitForSelector('.md.simlaunch');
   assert.ok(await p.locator('.miss-list li').count() > 0, 'пропущені додаткові вправи підсвічено');
 });
 
@@ -64,6 +66,7 @@ await step('збереження зі старої версії (тиждень 
   await chooser.setFiles({ name: 'стара-гра.edvault', mimeType: 'text/plain', buffer: Buffer.from(text) });
   await q.waitForSelector('.md.file-open'); await q.click('[data-f="play"]'); await q.waitForTimeout(300);
   assert.equal(await q.locator('[data-act="endWeek"]').count(), 0, 'кнопки тижня немає');
+  await q.click('[data-act="more"]').catch(() => {});
   assert.equal(await q.locator('[data-act="startSim"]').count(), 0, 'запуску симуляції немає, доки не пройдено всі етапи');
   assert.equal(await q.locator('.end-week.prep').count(), 1);
   assert.equal(await q.evaluate(() => window.Startup.sim.s.week), 5, 'тиждень збережено');

@@ -222,6 +222,7 @@ function morePop() {
     <button role="menuitem" data-act="openFile">${icon('open', 16)} Відкрити гру з файлу</button>
     <button role="menuitem" data-act="go" data-to="report">${icon('award', 16)} Підсумковий звіт</button>
     ${deckReady() ? `<button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію</button>` : ''}
+    ${!simOn(S) && stageInfo(S).allDone ? `<button role="menuitem" data-act="startSim">${icon('rocket', 16)} Запустити симуляцію</button>` : ''}
     ${simOn(S) && !s.over ? `<button role="menuitem" data-act="stopSim">${icon('flag', 16)} Завершити симуляцію</button>` : ''}
     <button role="menuitem" data-act="go" data-to="help">${icon('book', 16)} Довідник і словник</button>
     <button role="menuitem" data-act="simple" aria-pressed="${isSimple(S)}">${icon(isSimple(S) ? 'check' : 'wrench', 16)} ${isSimple(S) ? 'Простий режим увімкнено' : 'Увімкнути простий режим'}</button>
@@ -612,7 +613,7 @@ document.addEventListener('click', e => {
   if (k === 'endWeek') return liveFf('week');
   if (k === 'liveFf') return liveFf(a.dataset.n);
   if (k === 'liveToggle') { if (LV().run !== 'pause') return lvStop(); if (!lvCan()) return; S.s.flags.weekDone = true; return lvRun('play', Infinity, 1200); }
-  if (k === 'startSim') return startSim();
+  if (k === 'startSim') { ui.more = false; topbar(); return startSim(); }
   if (k === 'deck') { ui.more = false; topbar(); return downloadDeck(); }
   if (k === 'stopSim') { ui.more = false; topbar(); return stopSim(); }
   if (k === 'more') { ui.more = !ui.more; topbar(); return; }
