@@ -39,7 +39,7 @@ export function openPriceGame(C, k) {
   const ref = hw ? G.wtp / (G.units || 1) : G.wtp, cost = hw ? s.unitCost : 0, max = Math.max(20, Math.round(ref * 2.5 / 10) * 10), step = max > 5000 ? 100 : 10, unit = hw ? '/шт' : '/міс';
   let price = Math.min(max, Math.max(0, s.price[k])), running = false, raf = 0, custs = [], wtps = [], res = null;
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const scene = () => `<svg viewBox="0 0 640 250" class="pg-svg" role="img" aria-label="Магазин: покупці підходять до полиці з цінником">
+  const scene = () => `<svg viewBox="0 0 640 250" class="prpg-svg" role="img" aria-label="Магазин: покупці підходять до полиці з цінником">
     <rect width="640" height="250" fill="#f6eedb"/><rect y="168" width="640" height="82" fill="#d9c9a2"/><rect y="164" width="640" height="6" fill="#b79f6d"/>
     <rect x="0" y="70" width="18" height="110" fill="#c6b794"/>
     <g transform="translate(470,34)"><rect width="150" height="140" rx="6" fill="#a2693f" stroke="#1c1c1c" stroke-width="2.5"/>${[0, 1, 2].map(r => `<rect x="8" y="${42 + r * 40}" width="134" height="6" fill="#7a4d2a"/>${[0, 1, 2, 3].map(c => `<rect x="${14 + c * 33}" y="${14 + r * 40}" width="22" height="28" rx="3" fill="${['#e86aa5', '#5a8dee', '#f5b73a'][r]}" stroke="#1c1c1c" stroke-width="1.5"/>`).join('')}`).join('')}</g>
@@ -47,14 +47,14 @@ export function openPriceGame(C, k) {
     <g id="pg-c"></g></svg>`;
   const sliderMax = max, bins = 8;
   const histo = () => { const h = histogram(wtps, max, bins), mx = Math.max(1, ...h), w = max / bins;
-    return `<div class="pg-h" role="img" aria-label="Скільком покупцям яка ціна була б прийнятною">${h.map((c, i) => { const lo = i * w, on = lo + w / 2 >= price; return `<div class="pg-b"><i style="height:${Math.round(c / mx * 100)}%;background:${on ? 'var(--acc)' : '#94a3b8'}"></i><small>${Math.round(lo)}</small></div>`; }).join('')}</div><p class="note muted">Синє: покупці, яким ціна підходить. Сіре: ті, для кого вона завелика. Підписи під стовпчиками це ціна.</p>`; };
+    return `<div class="prpg-h" role="img" aria-label="Скільком покупцям яка ціна була б прийнятною">${h.map((c, i) => { const lo = i * w, on = lo + w / 2 >= price; return `<div class="prpg-b"><i style="height:${Math.round(c / mx * 100)}%;background:${on ? 'var(--acc)' : '#94a3b8'}"></i><small>${Math.round(lo)}</small></div>`; }).join('')}</div><p class="note muted">Синє: покупці, яким ціна підходить. Сіре: ті, для кого вона завелика. Підписи під стовпчиками це ціна.</p>`; };
   const resultsHtml = () => { if (!res) return `<p class="muted">Поставте ціну на цінник і відкрийте день. Покупці самі вирішують, чи їм не дорого.</p>`;
     const best = bestPrice(wtps, cost, max, step), gain = best.profit - res.profit;
-    return `<div class="pg-k"><div class="chip-k"><small>Купили</small><b>${res.sold} з ${res.sold + res.left}</b></div><div class="chip-k"><small>${cost ? 'Прибуток' : 'Виручка'}</small><b>${money(cost ? res.profit : res.revenue)}</b></div></div>
-      <p class="pg-tip">${best.price === price || gain <= 0 ? `Для цих покупців ця ціна вже найвигідніша. Спробуйте ще день: вибірка щоразу інша.` : `Для цих покупців найвигідніша була б ціна близько <b>${money(best.price)}</b>${gain > 0 ? ` (було б на ${money(Math.round(gain))} більше)` : ''}. ${best.price < price ? 'Ви продали замало: ціна відлякала частину людей.' : 'Ви продали достатньо, але недоотримали: ціну можна було підняти.'}`}</p>${histo()}`; };
-  const body = () => `<div class="pg"><div class="pg-l">${scene()}<div id="pg-res" aria-live="polite">${resultsHtml()}</div></div><div class="pg-r">
+    return `<div class="prpg-k"><div class="chip-k"><small>Купили</small><b>${res.sold} з ${res.sold + res.left}</b></div><div class="chip-k"><small>${cost ? 'Прибуток' : 'Виручка'}</small><b>${money(cost ? res.profit : res.revenue)}</b></div></div>
+      <p class="prpg-tip">${best.price === price || gain <= 0 ? `Для цих покупців ця ціна вже найвигідніша. Спробуйте ще день: вибірка щоразу інша.` : `Для цих покупців найвигідніша була б ціна близько <b>${money(best.price)}</b>${gain > 0 ? ` (було б на ${money(Math.round(gain))} більше)` : ''}. ${best.price < price ? 'Ви продали замало: ціна відлякала частину людей.' : 'Ви продали достатньо, але недоотримали: ціну можна було підняти.'}`}</p>${histo()}`; };
+  const body = () => `<div class="prg"><div class="prpg-l">${scene()}<div id="pg-res" aria-live="polite">${resultsHtml()}</div></div><div class="prpg-r">
     <p class="muted sm">Покупці з сегмента «${esc(G.short)}». ${cost ? `Одна штука коштує вам ${money(cost)}.` : 'Витрати на одного клієнта не враховано.'}</p>
-    <label class="pg-lab" for="pg-p">Ціна: <b id="pg-pv">${esc(money(price))}${unit}</b></label>
+    <label class="prpg-lab" for="pg-p">Ціна: <b id="pg-pv">${esc(money(price))}${unit}</b></label>
     <input id="pg-p" type="range" min="0" max="${sliderMax}" step="${step}" value="${price}" aria-label="Ціна ${esc(G.short)}">
     <div class="row gap wrap"><button class="btn primary" id="pg-go">Відкрити день</button><button class="btn" id="pg-skip" hidden>Показати одразу</button></div>
     <p class="sm muted" id="pg-left">Пробних днів цього тижня: <b>${testsLeft(S)}</b> з ${TESTS_PER_WEEK}. Кожен пробний день забирає час, тож ліміт як у справжньому магазині.</p>

@@ -1015,15 +1015,15 @@ body.simple .adv { display: none; }
 
 /* ── міні-гра «Ціна» ── */
 .pgm .md-b { padding-top: 6px; }
-.pg { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 860px) { .pg { grid-template-columns: 1fr; } }
-.pg-svg { display: block; width: 100%; height: auto; border: 2px solid var(--ink); border-radius: 12px; }
-.pg-l { display: grid; gap: 10px; align-content: start; } .pg-r { display: grid; gap: 10px; align-content: start; }
-.pg-lab { font-weight: 700; } .pg-r input[type=range] { width: 100%; }
-.pg-k { display: flex; gap: 10px; flex-wrap: wrap; } .chip-k { border: 2px solid var(--ink); border-radius: 11px; padding: 6px 12px; background: #fff; }
+.prg { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .prg { grid-template-columns: 1fr; } }
+.prpg-svg { display: block; width: 100%; height: auto; border: 2px solid var(--ink); border-radius: 12px; }
+.prpg-l { display: grid; gap: 10px; align-content: start; } .prpg-r { display: grid; gap: 10px; align-content: start; }
+.prpg-lab { font-weight: 700; } .prpg-r input[type=range] { width: 100%; }
+.prpg-k { display: flex; gap: 10px; flex-wrap: wrap; } .chip-k { border: 2px solid var(--ink); border-radius: 11px; padding: 6px 12px; background: #fff; }
 .chip-k small { display: block; font-size: 12px; color: var(--tx3); } .chip-k b { font: 700 18px Rubik, sans-serif; }
-.pg-tip { margin: 0; padding: 8px 10px; border-left: 4px solid var(--acc); background: #f3f6ff; border-radius: 6px; font-size: 14px; }
-.pg-h { display: flex; gap: 4px; align-items: flex-end; height: 110px; border-bottom: 2px solid var(--ink); padding-bottom: 2px; }
-.pg-b { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; } .pg-b i { display: block; width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; } .pg-b small { font-size: 11px; color: var(--tx3); }
-.price-row .pg-open { grid-column: 1 / -1; justify-self: start; }
+.prpg-tip { margin: 0; padding: 8px 10px; border-left: 4px solid var(--acc); background: #f3f6ff; border-radius: 6px; font-size: 14px; }
+.prpg-h { display: flex; gap: 4px; align-items: flex-end; height: 110px; border-bottom: 2px solid var(--ink); padding-bottom: 2px; }
+.prpg-b { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; } .prpg-b i { display: block; width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; } .prpg-b small { font-size: 11px; color: var(--tx3); }
+.price-row .prpg-open { grid-column: 1 / -1; justify-self: start; }
 .pgm [hidden] { display: none !important; }

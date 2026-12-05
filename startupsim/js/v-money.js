@@ -18,7 +18,7 @@ function pricing(S) {
     const G = S.seg(k), K = S.insight(k), max = Math.round(G.wtp / (G.units || 1) * 2.5 / 10) * 10, pf = S.priceF(k), m = S.modelOf(k);
     return `<div class="price-row ${k === t ? 'target' : ''}"><div><b>${esc(G.short)}</b><small>${S.model(m).t}${G.units ? ` · ${G.units} ${S.uw(2)} у замовленні` : ''}</small></div>
       <input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" ${m === 'free' ? 'disabled' : ''} aria-label="Ціна для ${esc(G.short)}">
-      <output data-out="p-${k}">${m === 'free' ? 'безкоштовно' : money(s.price[k]) + (hw ? '/шт' : '/міс')}</output>${m === 'free' ? '' : `<button class="btn sm pg-open" data-act="priceGame" data-k="${k}">${icon('play', 14)} Перевірити на покупцях</button>`}
+      <output data-out="p-${k}">${m === 'free' ? 'безкоштовно' : money(s.price[k]) + (hw ? '/шт' : '/міс')}</output>${m === 'free' ? '' : `<button class="btn sm prpg-open" data-act="priceGame" data-k="${k}">${icon('play', 14)} Перевірити на покупцях</button>`}
       <div class="pf"><span>Готові платити</span>${meter(pf, { color: pf > .55 ? 'var(--ok)' : pf > .3 ? 'var(--warn)' : 'var(--bad)' })}<small data-out="pf-${k}">${pct(pf)}</small></div>
       <small class="muted">${K.wtp ? `За інтерв'ю зараз витрачають ≈ ${money(K.wtp)}${G.units ? ' на замовлення' : ''}` : 'Дізнайтеся в інтерв\'ю, скільки клієнти витрачають зараз'}${K.badWtp ? ` · «заплатили б» ${money(K.badWtp)} — ненадійно` : ''}</small></div>`;
   };
