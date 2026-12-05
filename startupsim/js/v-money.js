@@ -3,6 +3,7 @@ import { INVESTORS, SLIDES } from './data.js';
 import { money, num, pct, plural, sum, W2M } from './sim.js';
 import { PAYMENTS, ASSETS } from './mods.js';
 import { icon } from './icons.js';
+import { openPriceGame } from './pricegame.js';
 import { esc, term, meter, lineChart, donut, bars, confirmBox } from './ui.js';
 
 /* ═════════ Ціна ═════════ */
@@ -17,7 +18,7 @@ function pricing(S) {
     const G = S.seg(k), K = S.insight(k), max = Math.round(G.wtp / (G.units || 1) * 2.5 / 10) * 10, pf = S.priceF(k), m = S.modelOf(k);
     return `<div class="price-row ${k === t ? 'target' : ''}"><div><b>${esc(G.short)}</b><small>${S.model(m).t}${G.units ? ` · ${G.units} ${S.uw(2)} у замовленні` : ''}</small></div>
       <input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" ${m === 'free' ? 'disabled' : ''} aria-label="Ціна для ${esc(G.short)}">
-      <output data-out="p-${k}">${m === 'free' ? 'безкоштовно' : money(s.price[k]) + (hw ? '/шт' : '/міс')}</output>
+      <output data-out="p-${k}">${m === 'free' ? 'безкоштовно' : money(s.price[k]) + (hw ? '/шт' : '/міс')}</output>${m === 'free' ? '' : `<button class="btn sm pg-open" data-act="priceGame" data-k="${k}">${icon('play', 14)} Перевірити на покупцях</button>`}
       <div class="pf"><span>Готові платити</span>${meter(pf, { color: pf > .55 ? 'var(--ok)' : pf > .3 ? 'var(--warn)' : 'var(--bad)' })}<small data-out="pf-${k}">${pct(pf)}</small></div>
       <small class="muted">${K.wtp ? `За інтерв'ю зараз витрачають ≈ ${money(K.wtp)}${G.units ? ' на замовлення' : ''}` : 'Дізнайтеся в інтерв\'ю, скільки клієнти витрачають зараз'}${K.badWtp ? ` · «заплатили б» ${money(K.badWtp)} — ненадійно` : ''}</small></div>`;
   };
@@ -164,6 +165,7 @@ export const moneyViews = {
   invest: { t: 'Вкладення', icon: 'trend', render: invest },
 };
 export const moneyActs = {
+  priceGame: (C, el) => openPriceGame(C, el.dataset.k),
   model: (C, el) => { C.S.setModel(el.dataset.k); C.render(); },
   register: async (C, el) => { const k = el.dataset.k; if (!await confirmBox(k === 'tov' ? 'Зареєструвати ТОВ за 12 000 ₴?' : 'Зареєструвати ФОП?', 'Зареєструвати')) return; if (C.S.register(k)) C.toast(k === 'tov' ? 'ТОВ зареєстровано' : 'ФОП зареєстровано', 'good'); else C.toast('Не вистачає грошей', 'bad'); C.render(); C.topbar(); },
   newPlan: C => { C.ui.newPlan = true; C.render(); },
