@@ -32,7 +32,7 @@ await step('після 10 етапів з’являється «Запусти�
   await p.waitForSelector('.ws h1');
   assert.match(await p.locator('.ws h1').innerText(), /готовий до запуску/);
   assert.equal(await p.locator('.ws [data-act="startSim"]').count(), 0, 'на сторінці етапу кнопки запуску немає');
-  assert.match(await p.locator('.ws').innerText(), /три крапки/);
+  assert.doesNotMatch(await p.locator('.ws').innerText(), /три крапки/, 'підказки про запуск на сторінці немає');
   assert.match(await p.locator('.end-week.prep').innerText(), /10 з 10/);
   for (let i = 0; i < 5 && await p.locator('.md-back').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(150); }
   await p.click('[data-act="more"]'); await p.click('.more-pop [data-act="startSim"]'); await p.waitForSelector('.md.simlaunch');
