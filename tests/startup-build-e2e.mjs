@@ -23,8 +23,9 @@ await p.waitForSelector('#main .ws');
 await p.evaluate(() => { const S = window.Startup.sim; S.s.flags.simStarted = true; S.s.flags.format = 'physical'; S.s.flags.st9 = 9; S.s.product.launched = true; S.s.cash = 400000; window.Startup.C.go('dash'); });
 await p.waitForSelector('canvas.lv-city');
 
-await step('панель будівництва під картою: споруди з цінами, карта попиту', async () => {
-  assert.ok(await p.locator('.bb').count());
+await step('панель будівництва висувна: кнопка «Будівництво» відкриває споруди з цінами й карту попиту', async () => {
+  assert.equal(await p.locator('.bb').count(), 0, 'за замовчуванням панель сховано');
+  await p.click('.lv-bld'); await p.waitForSelector('.bb');
   const n = await p.locator('.bb-i').count(); assert.ok(n >= 2, 'щонайменше щит і кав’ярня');
   assert.ok(await p.locator('.bb-i[data-k="ad"]').count());
   assert.match(await p.locator('.bb-i[data-k="ad"]').innerText(), /₴/);

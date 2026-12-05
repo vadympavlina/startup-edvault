@@ -39,7 +39,7 @@ import './ex10.js';
 
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
-const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; render(); }, bpClose: () => { LV().panel = ''; render(); },
+const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
   bTool: (_, el) => { const L = LV(); L.tool = L.tool === el.dataset.k ? '' : el.dataset.k; L.panel = ''; render(); }, bHeat: () => { LV().heat = !LV().heat; render(); },
   bBest: () => { const t = bestTile(S), L = LV(); if (!t || !L.tool) return toast('Вільних ділянок не лишилось.', 'bad'); const r = buildAt(S, L.tool, t[0], t[1]); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); },
   bUp: (_, el) => { const r = upgradeBuild(S, +el.dataset.id); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); },
@@ -233,7 +233,7 @@ function morePop() {
 const closeMore = () => { if (ui.more) { ui.more = false; topbar(); } };
 // тонка смужка поточного етапу: на головній замість неї весь маршрут, на сторінках вправ — кнопка «До етапу»
 function road(info) {
-  setHtml($('#road'), ui.view === 'dash' || VIEWS[ui.view]?.ex ? '' : stageBar(S, info));
+  setHtml($('#road'), ui.view === 'dash' || simOn(S) || VIEWS[ui.view]?.ex ? '' : stageBar(S, info));
 }
 function tabs(info) {
   const s = S.s, unread = s.inbox.filter(m => !m.read || (m.choices && m.chosen == null)).length;
@@ -320,7 +320,7 @@ function timeControls() {
   return `<div class="speed" role="group" aria-label="Керування часом">${b(L.kind === 'play', 'liveToggle', run ? 'pause' : 'play', run ? 'Пауза' : 'Грати', `aria-pressed="${run}"`)}${b(L.kind === 'day', 'liveFf', 'next', 'День', 'data-n="day"')}<button class="btn sp end-week ${S.s.flags.weekDone ? '' : 'pulse'} ${L.kind === 'week' ? 'on' : ''}" data-act="endWeek" title="Перемотати до кінця тижня: гра порахує клієнтів і гроші й покаже підсумок" ${over ? 'disabled' : ''}>${icon('fast', 16)}<span>Тиждень</span></button>${b(L.kind === 'month', 'liveFf', 'skip', 'Місяць', 'data-n="month"')}</div>`;
 }
 document.addEventListener('city-build', e => { if (!S || !e.detail) return; const d = e.detail, r = buildAt(S, d.k, d.i, d.j); toast(r.msg, r.ok ? 'good' : 'bad'); if (r.ok) { save(); render(); } });
-document.addEventListener('city-go', e => { if (S && e.detail) { LV().panel = e.detail; render(); } });
+document.addEventListener('city-go', e => { if (!S) return; const d = e.detail, L = LV(), k = typeof d === 'object' && d ? d.k : d || ''; if (!k && !L.panel) return; L.panel = k; if (typeof d === 'object' && d && d.x != null) L.pos = { x: d.x, y: d.y }; render(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S && ui.live && (ui.live.tool || ui.live.panel) && !document.querySelector('.md-back')) { if (ui.live.tool) ui.live.tool = ''; else ui.live.panel = ''; render(); } });
 const lvPaint = () => { const root = document.querySelector('.lv'); if (root && S) paintLive(root, S, LV()); };
 function lvReset() { clearInterval(lvTimer); lvTimer = null; lvBusy = false; }

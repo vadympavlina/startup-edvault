@@ -24,7 +24,7 @@ async function until(p, fn, arg, timeout = 15000) {
 await step('головна в симуляції: живий офіс, керування часом, застереження', async () => {
   assert.equal(await p.locator('.lv .lv-scene').count(), 1);
   assert.equal(await p.locator('.speed button').count(), 4);
-  assert.match(await p.locator('.lv-warn').innerText(), /зупиниться саме/);
+  assert.match(await p.locator('.lv-hud').getAttribute('title'), /зупиниться саме/); assert.equal(await p.locator('.lv-warn').count(), 0, 'жовтої плашки немає');
   assert.match(await p.locator('#lv-run').innerText(), /Пауза/);
   assert.match(await p.locator('.lv canvas.lv-city').getAttribute('aria-label'), /Записатись/, 'підпис міста містить назву компанії');
   assert.ok(await p.locator('.lv canvas.lv-city').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4 * 97) if (d[i] !== d[i + 1] || d[i + 1] !== d[i + 2]) n++; return n > 200; }), 'місто намальовано (не порожнє полотно)');

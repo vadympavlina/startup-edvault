@@ -53,13 +53,18 @@ function buildBar(S, L) {
     ${have ? `<p class="bb-n">Збудовано: ${have}. Клацніть по споруді на карті, щоб покращити або знести.</p>` : ''}</section>`;
 }
 
+// картка будівлі прямо на карті: ті самі дії, що й раніше, але поруч із будівлею, а не в бічній колонці
+function popCard(S, L) {
+  const p = L.pos || { x: .5, y: .35 }, x = Math.round(Math.min(.95, Math.max(.05, p.x)) * 1000) / 10, y = Math.round(Math.min(.95, Math.max(.05, p.y)) * 1000) / 10;
+  return `<div class="lv-pop ${x > 52 ? 'l' : 'r'}">${buildingPanel(S, L.panel)}</div>`;
+}
+
 export function liveHome(S, ui) {
   const s = S.s, L = liveState(ui), rw = S.runwayWeeks(), h = s.history, last = h.at(-1), prev = h.at(-2), fc = forecast(S, 4);
   const net = last && prev ? last.cash - prev.cash : 0;
   return `<section class="lv" aria-label="Живий офіс компанії">
-    <div class="lv-warn" role="note">${icon('alert', 20)}<span><b>Перемотування зупиниться саме,</b> якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили.</span></div>
-    <div class="lv-grid"><div class="lv-col"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off"><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p></div>${S.s.flags.format === 'physical' ? buildBar(S, L) : ''}</div>
-      ${L.panel ? buildingPanel(S, L.panel) : `<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
+    <div class="lv-grid"><div class="lv-col"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off" title="Перемотування зупиниться саме, якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили."><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p>${L.panel ? popCard(S, L) : ''}${S.s.flags.format === 'physical' ? `<button type="button" class="lv-bld" data-act="bToggle" aria-pressed="${!!(L.bOpen || L.tool)}">${icon('building', 16)} Будівництво</button>` : ''}</div>${S.s.flags.format === 'physical' && (L.bOpen || L.tool) ? buildBar(S, L) : ''}</div>
+      ${`<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
     <div id="lv-note" role="status" aria-live="polite"></div>
     <div class="kpis"><div class="kpi"><span class="kpi-l">Гроші</span><b>${money(s.cash)}</b><small>${last && prev ? (net >= 0 ? '+' : '−') + money(Math.abs(Math.round(net / 7))).replace(' ₴', '') + ' ₴ за день' : 'на рахунку зараз'}</small></div>
       <div class="kpi"><span class="kpi-l">${s.flags.format === 'physical' ? 'Покупці' : 'Клієнти'}</span><b>${num(S.activeUsers())}</b><small>платять: ${num(S.paidUsers())}</small></div>

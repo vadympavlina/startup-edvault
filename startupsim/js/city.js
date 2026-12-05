@@ -91,7 +91,7 @@ export function paintCity(root, S, L) {
     C.cv = cv; C.hov = null; C.tip = null;
     const stage = cv.parentElement; let tip = stage.querySelector('.lv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'lv-tip'; tip.hidden = true; stage.appendChild(tip); } C.tipEl = tip;
     cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.ht = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
-    cv.addEventListener('click', () => { if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else if (C.hov) cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov })); });
+    cv.addEventListener('click', () => { if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov ? { k: C.hov, x: (C.mx - r.left) / r.width, y: (C.my - r.top) / r.height } : '' })); } });
     if (C.reduce) C.hour = C.target; // без плавної зміни дня й ночі
   }
   if (C.reduce) { C.hour = C.target; draw(); return; }
@@ -435,6 +435,7 @@ function frame(now) {
 // наведення: яка будівля під курсором
 const inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > y) !== (pts[j][1] > y) && x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c; return c; };
 function onMove(e) {
+  C.mx = e.clientX; C.my = e.clientY;
   const r = C.cv.getBoundingClientRect(), k = W / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k - (C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
   if (C.tool && !ON()) {
     const gi = ((y - OY) / (TH / 2) + (x - OX) / (TW / 2)) / 2, gj = ((y - OY) / (TH / 2) - (x - OX) / (TW / 2)) / 2, i = Math.floor(gi), j = Math.floor(gj);
