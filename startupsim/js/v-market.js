@@ -166,8 +166,35 @@ function brand(S) {
 }
 
 /* ═════════ Маркетинг ═════════ */
+/* ── екран реклами: оцінка відвідувачів на тиждень за поточними налаштуваннями ── */
+const AD_COL = { ads: '#e8505b', bloggers: '#7a63d8', social: '#16a07a', seo: '#2d6fd6', events: '#d9941c', sales: '#0ea5e9', referral: '#ec6fa8' };
+// ті самі формули, що в тижневому рушії, але без випадковості: блогери беруть середнє значення. Для решти каналів показуємо минулий тиждень
+function adEst(S, k) {
+  const s = S.s, g = S.seg(), b2b = !!g.b2b, v = s.last?.visits || {}, m = s.mkt, sea = S.season();
+  if (k === 'ads') { if (!(m.ads > 0)) return 0; const cpv = CHANNELS.ads.cpv / Math.max(g.fit.ads, .05) * (1 + m.ads / 45000) / (1 + S.out('mkt') * .06) * (b2b ? 6 : 1) / (1 + s.brand.aware * .5) / (1 + (s.fl?.video || 0) * .15); return Math.round(m.ads / cpv * sea); }
+  if (k === 'bloggers') return Math.round(m.bloggers * CHANNELS.bloggers.reach * g.fit.bloggers * (b2b ? .1 : 1) * (S.promoBlog ? S.promoBlog() : 1) * sea);
+  if (k === 'events') return Math.round(m.events * 28 * g.fit.events * (b2b ? .3 : 1) * sea);
+  return Math.round((v[k] || 0) * sea);
+}
+const adSpend = S => { const m = S.s.mkt; return { ads: m.ads || 0, bloggers: (m.bloggers || 0) * CHANNELS.bloggers.post, events: m.events > 0 ? 1800 : 0 }; };
+const LIVE = new Set(['ads', 'bloggers', 'events']);
+function adDonut(S) {
+  const sp = adSpend(S), tot = Object.values(sp).reduce((a, b) => a + b, 0), C2 = 2 * Math.PI * 40; let off = 0, arcs = '';
+  for (const [k, v] of Object.entries(sp)) { if (!v) continue; const len = C2 * v / tot; arcs += `<circle cx="60" cy="60" r="40" fill="none" stroke="${AD_COL[k]}" stroke-width="22" stroke-dasharray="${len.toFixed(1)} ${(C2 - len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 60 60)"/>`; off += len; }
+  return `<svg viewBox="0 0 120 120" role="img" aria-label="Куди йдуть гроші на рекламу">${arcs || '<circle cx="60" cy="60" r="40" fill="none" stroke="#e6e8ef" stroke-width="22"/>'}<text x="60" y="58" text-anchor="middle" font-size="15" font-weight="800" fill="#1d2433">${tot >= 1000 ? Math.round(tot / 1000) + ' тис.' : tot}</text><text x="60" y="73" text-anchor="middle" font-size="9" fill="#6b7280">₴/тиж</text></svg>
+    <ul class="ad-leg">${Object.entries(sp).filter(([, v]) => v).map(([k, v]) => `<li><i style="background:${AD_COL[k]}"></i>${esc(CHANNELS[k].t)}: ${money(v)}</li>`).join('') || '<li class="muted">Платної реклами немає: ви працюєте з безкоштовними каналами.</li>'}</ul>`;
+}
+// оновлює оцінки, смужки й кільце без перемальовування екрана (щоб повзунок не збивався)
+export function paintAds(S, root = document) {
+  const keys = [...root.querySelectorAll('.adc[data-k]')].map(e => e.dataset.k), est = Object.fromEntries(keys.map(k => [k, adEst(S, k)])), mx = Math.max(1, ...Object.values(est));
+  for (const k of keys) { const e = root.querySelector(`[data-out="est-${k}"]`), b = root.querySelector(`.adc[data-k="${k}"] .reach i`); if (e) e.textContent = num(est[k]); if (b) b.style.width = Math.round(est[k] / mx * 100) + '%'; }
+  const sp = adSpend(S), tot = Object.values(sp).reduce((a, b) => a + b, 0), set = (id, t) => { const el = root.querySelector(`[data-out="${id}"]`); if (el) el.textContent = t; };
+  set('ad-spend', money(tot) + '/тиж'); set('ad-reach', num(Object.values(est).reduce((a, b) => a + b, 0)));
+  const d = root.querySelector('#ad-donut'); if (d) d.innerHTML = adDonut(S);
+}
+
 function marketing(S) {
-  const s = S.s, g = S.seg(), L = s.last, v = L?.visits || {}, m = s.mkt;
+  const s = S.s, g = S.seg(), L = s.last, v = L?.visits || {}, m = s.mkt, num0 = x => Math.round((x || 0) * S.season());
   const sig = T => {
     if (!T) return '';
     const p1 = T.sa / Math.max(1, T.va), p2 = T.sb / Math.max(1, T.vb), pp = (T.sa + T.sb) / Math.max(1, T.va + T.vb);
@@ -179,9 +206,12 @@ function marketing(S) {
       <p class="note ${z >= 1.96 ? 'ok' : 'warn'}">${icon(z >= 1.96 ? 'check' : 'info', 16)} ${z >= 1.96 ? `Різниця статистично значуща (z = ${z.toFixed(1).replace('.', ',')}): варіант ${win === T.a ? 'А' : 'Б'} справді кращий.` : `Різниця може бути випадковою (z = ${z.toFixed(1).replace('.', ',')}, потрібно від 1,96). Замало відвідувачів — повторіть тест або зачекайте на більше трафіку.`} ${term('Статистична значущість', 'Пояснення')}</p>
       <button class="btn sm" data-act="landing" data-i="${win}">Застосувати переможця</button></div>`;
   };
-  const row = (k, ctl) => { const C = CHANNELS[k]; return `<div class="ch-row"><span class="ch-ic">${icon(C.icon, 20)}</span><div class="ch-t"><b>${C.t}</b><small>${C.desc}</small><small class="fit">Для «${esc(g.short)}»: ${g.fit[k] >= 1.2 ? 'дуже добре' : g.fit[k] >= .9 ? 'добре' : g.fit[k] >= .5 ? 'так собі' : 'майже не працює'}</small></div><div class="ch-ctl">${ctl}</div><div class="ch-v"><b>${num(Math.round((v[k] || 0) * S.season()))}</b><small>відвід./тиж</small></div></div>`; };
+  const est = k => adEst(S, k), ests = ['ads', 'bloggers', 'social', 'seo', 'events', ...(g.b2b ? ['sales'] : []), 'referral'].map(k => est(k)), mx = Math.max(1, ...ests, num0(v.wom));
+  const fitOf = k => g.fit[k] >= 1.2 ? ['g', 'дуже добре'] : g.fit[k] >= .9 ? ['g', 'добре'] : g.fit[k] >= .5 ? ['m', 'так собі'] : ['b', 'майже не працює'];
+  const row = (k, ctl) => { const C = CHANNELS[k], f = fitOf(k), e = est(k); return `<article class="adc" data-k="${k}" style="--c:${AD_COL[k] || '#94a3b8'}"><h3><span class="ch-ic">${icon(C.icon, 20)}</span>${C.t}</h3><p class="adc-d">${C.desc}</p><p class="adc-f">Для «${esc(g.short)}»: <span class="fit-b ${f[0]}">${f[1]}</span></p><div class="adc-ctl">${ctl}</div><div class="reach" aria-hidden="true"><i style="width:${Math.round(e / mx * 100)}%"></i></div><div class="adc-r"><span>${LIVE.has(k) ? 'Прогноз' : 'Минулого тижня'}</span><b><span data-out="est-${k}">${num(e)}</span> <small>відвід./тиж</small></b></div></article>`; };
   return `<p class="lead">Реклама спрямована на цільову групу «<b>${esc(g.t)}</b>». Сезонність зараз: ×${S.season().toFixed(2).replace('.', ',')}. ${term('Воронка', 'Що таке воронка?')} ${term('CAC', 'Скільки коштує клієнт?')}</p>
-  <section class="card"><header class="card-h"><h2>${icon('megaphone')} Канали</h2><span class="muted sm">Один клієнт коштує: <b>${Number.isFinite(S.cac()) && S.cac() ? money(S.cac()) : '—'}</b></span></header>
+  <section class="adv-top" aria-label="Підсумок реклами"><div class="adv-chip"><small>Платна реклама</small><b data-out="ad-spend">${money(Object.values(adSpend(S)).reduce((a, b) => a + b, 0))}/тиж</b></div><div class="adv-chip"><small>Відвідувачів на тиждень (прогноз)</small><b data-out="ad-reach">${num(Object.keys(AD_COL).filter(k => k !== 'sales' || g.b2b).reduce((a, k) => a + est(k), 0) + num0(v.wom))}</b></div><div class="adv-chip"><small>Один клієнт коштує</small><b>${Number.isFinite(S.cac()) && S.cac() ? money(S.cac()) : '—'}</b></div></section>
+  <div class="adv-body"><section class="adg" aria-label="Канали">
     ${row('ads', `<input type="range" min="0" max="100000" step="2000" value="${m.ads}" data-in="budget" data-k="ads" aria-label="Бюджет реклами"><output data-out="b-ads">${money(m.ads)}/тиж</output>`)}
     ${row('bloggers', `<div class="stepper"><button class="ib" data-act="blog" data-d="-1" aria-label="Менше">${icon('minus', 16)}</button><b>${m.bloggers}</b><button class="ib" data-act="blog" data-d="1" aria-label="Більше">${icon('plus', 16)}</button></div><small>${money(CHANNELS.bloggers.post)} за допис</small>`)}
     ${row('social', `<input type="range" min="0" max="100" step="10" value="${Math.round(m.split * 100)}" data-in="split" aria-label="Частка контенту для соцмереж"><output data-out="split">${Math.round(m.split * 100)}% контенту</output>`)}
@@ -189,8 +219,8 @@ function marketing(S) {
     ${row('events', `<input type="range" min="0" max="20" step="2" value="${m.events}" data-in="budget" data-k="events" aria-label="Години на заходи"><output data-out="b-events">${m.events} год/тиж</output>`)}
     ${g.b2b ? row('sales', `<small>Години засновника на продажі: ${s.hours.sales}${s.team.some(x => x.role === 'sales') ? ' + менеджер' : ''}.</small>`) : ''}
     ${row('referral', `<input type="range" min="0" max="${Math.max(100, Math.round(s.price[s.target] * 1.5 / 10) * 10)}" step="10" value="${m.referral}" data-in="budget" data-k="referral" aria-label="Бонус за запрошеного"><output data-out="b-referral">${m.referral ? money(m.referral) + ' за клієнта' : 'вимкнено'}</output>`)}
-    <div class="ch-row wom"><span class="ch-ic">${icon('users', 20)}</span><div class="ch-t"><b>Сарафанне радіо</b><small>Задоволені користувачі приводять друзів. Залежить від того, чи радять вас друзям, і від впізнаваності бренду.</small></div><div class="ch-ctl"></div><div class="ch-v"><b>${num(Math.round((v.wom || 0) * S.season()))}</b><small>відвід./тиж</small></div></div>
-  </section>
+    <article class="adc" data-k="wom" style="--c:#16a34a"><h3><span class="ch-ic">${icon('users', 20)}</span>Сарафанне радіо</h3><p class="adc-d">Задоволені користувачі приводять друзів. Залежить від того, чи радять вас друзям, і від впізнаваності бренду.</p><div class="reach" aria-hidden="true"><i style="width:${Math.round(num0(v.wom) / mx * 100)}%"></i></div><div class="adc-r"><span>Минулого тижня</span><b><span data-out="est-wom">${num(num0(v.wom))}</span> <small>відвід./тиж</small></b></div></article>
+  </section><aside class="adv-side"><h3>Куди йдуть гроші</h3><div id="ad-donut">${adDonut(S)}</div></aside></div>
   ${L?.rec?.seg?.[s.target] ? (() => { const f = L.rec.seg[s.target]; return `<section class="card adv"><header class="card-h"><h2>${icon('chart')} Воронка минулого тижня</h2></header>${bars([{ label: 'Відвідувачі', v: f.visitors, color: '#94a3b8' }, { label: g.b2b ? 'Заявки' : 'Реєстрації', v: f.signups, color: '#0ea5e9' }, ...(g.b2b ? [] : [{ label: 'Почали користуватися', v: f.active, color: '#6366f1' }]), { label: 'Стали платними', v: f.newPaid, color: '#16a34a' }], { fmt: num })}
     <p class="sm muted">Конверсія відвідувач → ${g.b2b ? 'заявка' : 'реєстрація'}: ${pct(f.signups / Math.max(1, f.visitors), 1)}.</p></section>`; })() : ''}
   <section class="card adv"><header class="card-h"><h2>${icon('eye')} Лендінг і ${term('A/B-тест')}</h2></header>
@@ -254,7 +284,7 @@ export const marketIns = {
   spPick: (C, el) => { const cur = new Set(C.ui.pick || []); el.checked ? cur.add(el.value) : cur.delete(el.value); C.ui.pick = [...cur]; const p = C.S.s.product; C.out('spSum', `Обрано: ${sum(C.ui.pick.map(id => C.S.feature(id).cost - (p.progress[id] || 0)))} оч.`); },
   brandPos: (C, el) => { C.S.setBrand('position', el.value); C.render(); },
   persona: (C, el) => { const b = C.S.s.brand; b.persona ||= {}; b.persona[el.dataset.k] = el.value; C.save(); },
-  budget: (C, el) => { C.S.setBudget(el.dataset.k, +el.value); const k = el.dataset.k, v = +el.value; C.out(`b-${k}`, k === 'ads' ? `${money(v)}/тиж` : k === 'events' ? `${v} год/тиж` : v ? `${money(v)} за клієнта` : 'вимкнено'); C.topbar(); C.save(); },
+  budget: (C, el) => { C.S.setBudget(el.dataset.k, +el.value); const k = el.dataset.k, v = +el.value; C.out(`b-${k}`, k === 'ads' ? `${money(v)}/тиж` : k === 'events' ? `${v} год/тиж` : v ? `${money(v)} за клієнта` : 'вимкнено'); paintAds(C.S); C.topbar(); C.save(); },
   split: (C, el) => { C.S.s.mkt.split = +el.value / 100; C.out('split', `${el.value}% контенту`); C.save(); },
   landing: (C, el) => { C.S.setLanding(+el.value); C.render(); },
   loyalty: (C, el) => { C.S.s.loyalty = el.checked; C.render(); },
