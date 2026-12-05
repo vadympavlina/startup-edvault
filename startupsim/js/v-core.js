@@ -96,7 +96,7 @@ function dash(S, ui, info = stageInfo(S)) {
         <div class="achs">${Object.entries(ACHIEVEMENTS).map(([k, a]) => `<div class="ach ${s.ach[k] ? 'on' : ''}" title="${esc(a.d)}">${icon(s.ach[k] ? 'star' : 'lock', 18)}<span><b>${esc(a.t)}</b><small>${s.ach[k] ? `тиждень ${s.ach[k]}` : esc(a.d)}</small></span></div>`).join('')}</div></details>`;
   // симуляція: живий офіс, а етапи й вправи — у згорнутому блоці «Навчання»
   if (simOn(S)) return `${over}${liveHome(S, ui)}
-  <div class="home v2"><aside class="col rail-col">${mentorCard(S)}${status(S)}</aside>
+  <div class="home v2 sim"><aside class="col rail-col">${mentorCard(S)}${status(S)}</aside>
     <div class="col">${goalCard(S)}${lastWeek(S)}${blocks}
       <details class="card fold"><summary>${icon('book')} Навчання: етапи й вправи</summary><div class="home v2"><aside class="col rail-col">${stageRail(S, ui, info)}</aside><div class="col">${stageSheet(S, ui, info)}</div></div></details>
     </div></div>`;

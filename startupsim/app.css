@@ -967,3 +967,23 @@ body.simple .adv { display: none; }
 @media (prefers-reduced-motion: reduce) { .lv-pop { animation: none; } }
 .lv-bld { position: absolute; left: 12px; bottom: 54px; z-index: 4; display: inline-flex; gap: 6px; align-items: center; border: 2px solid var(--ink); background: #fff; border-radius: 10px; padding: 6px 12px; font: 700 13px Rubik, sans-serif; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
 .lv-bld[aria-pressed="true"] { background: #e6ecff; }
+
+/* ── шліф головної в симуляції ── */
+.home.v2.sim { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: stretch; }
+.home.v2.sim .rail-col { display: contents; }
+.home.v2.sim .rail-col > .pin { margin: 12px 0 0; }
+.home.v2.sim > .col:not(.rail-col) { grid-column: 1 / -1; display: grid; gap: 12px; }
+.home.v2.sim .pin.status { transform: none; }
+.home.v2.sim .mentor .hand { font-size: 15px; }
+@media (max-width: 760px) { .home.v2.sim { grid-template-columns: 1fr; } }
+.lv-cap { margin: 0; padding: 8px 14px; font-size: 12.5px; color: var(--tx3); border-top: 2px solid var(--ink); background: #fbfbf9; }
+.lv-stage { background: #fff; }
+@media (max-width: 640px) {
+  .top { flex-wrap: wrap; row-gap: 6px; }
+  .tp-stats { flex: 1 1 0; justify-content: flex-start; min-width: 0; }
+  .top-save span { display: none; }
+  .top .speed { flex: 1 1 100%; display: flex; gap: 6px; }
+  .top .speed .btn { flex: 1 1 0; justify-content: center; padding-left: 6px; padding-right: 6px; min-width: 0; }
+  .lv-stage .lv-city { width: 150%; max-width: none; margin-left: -25%; }
+  .lv-hud { right: 8px; top: 8px; min-width: 120px; padding: 6px 10px; } .lv-hud #lv-clock { font-size: 20px; }
+}
