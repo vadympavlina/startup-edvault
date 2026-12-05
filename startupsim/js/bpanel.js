@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { money, num, pct, HOURS } from './sim.js';
 import { CHANNELS, roleName } from './data.js';
 import { crisisOf } from './crises.js';
-import { LOC, OPEN, SUP, phys, rentNow, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods } from './physical.js';
+import { LOC, OPEN, SUP, phys, rentNow, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -127,7 +127,18 @@ function deliveryP(S) {
 const BODY = { hq, app, dev, srv, mkt, sup, rival };
 const BODY_P = { ...BODY, app: shopP, srv: storeP, sup: deliveryP };
 
+function builtPanel(S, id) { // споруда, яку збудував гравець
+  const x = builds(S).items.find(y => y.id === id); if (!x) return '';
+  const T = BUILD[x.t], up = x.lvl < MAX_LVL ? upCost(S, x) : 0, back = Math.round((x.paid || buildCost(S, x.t)) * REFUND), keep = Math.round(buildCost(S, x.t) * .04 * x.lvl);
+  return `<aside class="lv-side cb" aria-label="${esc(T.t)}" style="--bc:#e8b86b"><header class="cb-h0"><h2>${esc(T.t)}</h2><p>${esc(T.d)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
+    <div class="cb-b"><div class="cb-ts">${tile('Рівень', x.lvl + ' з ' + MAX_LVL)}${tile('Утримання', money(keep) + '/тиж.')}${tile('Потік міста', '×' + (Math.round(trafficBoost(S) * 100) / 100), trafficBoost(S) > 1 ? 'good' : '')}</div>
+    ${info(buildInfo(S, x) + '.')}
+    ${x.lvl < MAX_LVL ? `<button class="btn sm" data-act="bUp" data-id="${x.id}" ${S.s.cash >= up ? '' : 'disabled'}>Покращити за ${money(up)}</button>` : info('Це найвищий рівень.')}
+    <button class="btn sm" data-act="bDel" data-id="${x.id}">Знести і повернути ${money(back)}</button>
+    <p class="cb-i">${icon('info', 15)}<span>Усі споруди разом: утримання ${money(upkeepNow(S))} на тиждень.</span></p></div></aside>`;
+}
 export function buildingPanel(S, key) {
+  if (String(key).startsWith('b:')) return builtPanel(S, +String(key).slice(2));
   const phy = S.s.flags.format === 'physical', b = BP[key] && { ...BP[key], ...(phy ? PHP[key] : {}) }; if (!b) return '';
   return `<aside class="lv-side cb" aria-label="${esc(b.n)}" style="--bc:${b.c}">
     <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(b.d)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>

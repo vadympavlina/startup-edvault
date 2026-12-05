@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { money, num, sum } from './sim.js';
 import { cityMarkup, paintCity } from './city.js';
 import { buildingPanel } from './bpanel.js';
+import { BUILD, buildTypes, buildCost, builds, MAX_LVL } from './physical.js';
 import { missionsCard } from './missions.js';
 
 export const TICKS = 14;   // півдня на тиждень: ранок і вечір кожного з семи днів
@@ -35,12 +36,29 @@ function feed(S) {
   return `<ul class="lv-feed-l">${out.slice(0, 6).join('')}</ul>`;
 }
 
+// мініатюри споруд для панелі будівництва
+const BICON = {
+  ad: '<svg viewBox="0 0 48 40" aria-hidden="true"><rect x="9" y="22" width="3" height="14" fill="#6b6f78"/><rect x="36" y="22" width="3" height="14" fill="#6b6f78"/><rect x="4" y="5" width="40" height="19" rx="2" fill="#e8505b" stroke="#1c1c1c" stroke-width="2"/><rect x="4" y="5" width="40" height="8" fill="#f08a3a"/></svg>',
+  cafe: '<svg viewBox="0 0 48 40" aria-hidden="true"><rect x="6" y="14" width="36" height="22" rx="2" fill="#e8b86b" stroke="#1c1c1c" stroke-width="2"/><path d="M4 14h40l-4-9H8z" fill="#2f8f83" stroke="#1c1c1c" stroke-width="2"/><rect x="12" y="20" width="14" height="10" fill="#cfe8f7" stroke="#1c1c1c" stroke-width="1.5"/><rect x="31" y="20" width="7" height="16" fill="#5b3a22"/></svg>',
+  store: '<svg viewBox="0 0 48 40" aria-hidden="true"><rect x="4" y="12" width="40" height="24" rx="2" fill="#b4bac4" stroke="#1c1c1c" stroke-width="2"/><path d="M2 12 24 3l22 9z" fill="#8a909a" stroke="#1c1c1c" stroke-width="2"/><rect x="10" y="20" width="12" height="16" fill="#9aa3b0" stroke="#1c1c1c" stroke-width="1.5"/><rect x="26" y="20" width="12" height="16" fill="#9aa3b0" stroke="#1c1c1c" stroke-width="1.5"/></svg>',
+  work: '<svg viewBox="0 0 48 40" aria-hidden="true"><rect x="31" y="3" width="7" height="18" fill="#8b6f5a" stroke="#1c1c1c" stroke-width="2"/><rect x="4" y="16" width="40" height="20" rx="2" fill="#c98d5a" stroke="#1c1c1c" stroke-width="2"/><rect x="9" y="21" width="9" height="7" fill="#fbe0b0" stroke="#1c1c1c" stroke-width="1.5"/><rect x="24" y="22" width="12" height="14" fill="#5b3a22"/></svg>',
+};
+// панель будівництва під картою міста (лише фізичний формат): тут вибирають, що ставити
+function buildBar(S, L) {
+  const have = builds(S).items.length, tool = L.tool || '';
+  return `<section class="bb" aria-label="Будівництво міста"><header class="bb-h"><b>Будівництво</b><span>${tool ? `Клацніть по вільній ділянці на карті. Esc скасовує.` : 'Оберіть споруду, потім клацніть по ділянці. Місце вирішує, чи вона окупиться.'}</span>
+    <button type="button" class="btn sm bb-heat" data-act="bHeat" aria-pressed="${!!L.heat}">Карта попиту</button></header>
+    <div class="bb-c" role="group" aria-label="Споруди">${buildTypes(S).map(k => { const c = buildCost(S, k), can = S.s.cash >= c; return `<button type="button" class="bb-i${tool === k ? ' on' : ''}" data-act="bTool" data-k="${k}" aria-pressed="${tool === k}" ${can || tool === k ? '' : 'disabled'}><span class="bb-ic">${BICON[k]}</span><b>${esc(BUILD[k].t)}</b><small>${esc(BUILD[k].d)}</small><em>${money(c)}</em></button>`; }).join('')}</div>
+    ${tool ? `<div class="bb-a"><button type="button" class="btn sm" data-act="bBest">Поставити на найкращу ділянку</button><button type="button" class="btn sm" data-act="bTool" data-k="${tool}">Скасувати</button></div>` : ''}
+    ${have ? `<p class="bb-n">Збудовано: ${have}. Клацніть по споруді на карті, щоб покращити або знести.</p>` : ''}</section>`;
+}
+
 export function liveHome(S, ui) {
   const s = S.s, L = liveState(ui), rw = S.runwayWeeks(), h = s.history, last = h.at(-1), prev = h.at(-2), fc = forecast(S, 4);
   const net = last && prev ? last.cash - prev.cash : 0;
   return `<section class="lv" aria-label="Живий офіс компанії">
     <div class="lv-warn" role="note">${icon('alert', 20)}<span><b>Перемотування зупиниться саме,</b> якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили.</span></div>
-    <div class="lv-grid"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off"><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p></div>
+    <div class="lv-grid"><div class="lv-col"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off"><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p></div>${S.s.flags.format === 'physical' ? buildBar(S, L) : ''}</div>
       ${L.panel ? buildingPanel(S, L.panel) : `<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
     <div id="lv-note" role="status" aria-live="polite"></div>
     <div class="kpis"><div class="kpi"><span class="kpi-l">Гроші</span><b>${money(s.cash)}</b><small>${last && prev ? (net >= 0 ? '+' : '−') + money(Math.abs(Math.round(net / 7))).replace(' ₴', '') + ' ₴ за день' : 'на рахунку зараз'}</small></div>

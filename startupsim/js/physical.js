@@ -31,18 +31,18 @@ export const ownStock = S => S.I.kind !== 'hardware';
 export const noticed = S => avgRev(S) >= 6000; // дрібні неприємності чіпляються лише до крамниці, яка вже щось значить
 const avgRev = S => { const h = S.s.history.slice(-4); return h.length ? h.reduce((a, x) => a + x.rev, 0) / h.length : 0; };
 const cost = (S, o, pts) => Math.round(Math.max(o.min, o.pct * avgRev(S)) * pts);
-export const rentNow = S => { const p = phys(S); return cost(S, LOC[p.loc], p.points) + cost(S, OPEN[p.open], p.points); };
+export const rentNow = S => { const p = phys(S); return cost(S, LOC[p.loc], p.points) + cost(S, OPEN[p.open], p.points) + upkeepNow(S); };
 // тимчасові умови (ремонт дороги, свято): { traffic: множник, until: тиждень, t: назва }
 export const mods = S => (phys(S).mods || []).filter(m => m.until >= S.s.week);
 export const addMod = (S, m) => { const p = phys(S); p.mods = [...mods(S), m]; };
 export const modTraffic = S => mods(S).reduce((a, m) => a * (m.traffic || 1), 1);
-export const trafficNow = S => { const p = phys(S); return LOC[p.loc].traffic * OPEN[p.open].traffic * (1 + .6 * (p.points - 1)) * modTraffic(S); };
+export const trafficNow = S => { const p = phys(S); return LOC[p.loc].traffic * OPEN[p.open].traffic * (1 + .6 * (p.points - 1)) * modTraffic(S) * trafficBoost(S); };
 // суми подій прив'язані до розміру бізнесу: ремонт каси не має коштувати однаково маленькій і великій крамниці
 export const sc = (S, n) => Math.max(500, Math.round(n * Math.min(3, Math.max(.2, avgRev(S) / 30000)) / 100) * 100);
 export const secondCost = S => Math.max(SCALE_MIN, Math.round(avgRev(S) * 5));
 // одиниця товару = певна кількість покупок: так склад має зрозумілі числа (десятки), хоч би скільки було клієнтів
 const demandRaw = (S, rec) => Math.max(rec.signups || 0, rec.newPaid || 0, (rec.visitors || 0) * .25);
-export const unitCost = (S, supId) => { const p = phys(S), u = p.last && p.last.sold > 0 ? avgRev(S) / Math.max(1, p.last.sold + p.last.lost) : 60; return Math.max(5, Math.round(u * SUP[supId].cost * (p.price || 1))); };
+export const unitCost = (S, supId) => { const p = phys(S), u = p.last && p.last.sold > 0 ? avgRev(S) / Math.max(1, p.last.sold + p.last.lost) : 60; return Math.max(5, Math.round(u * SUP[supId].cost * (p.price || 1) * (1 - workCut(S)))); };
 // розміри партій: приблизно тиждень, два й чотири тижні продажів
 export const orderSizes = S => { const p = phys(S), w = Math.max(20, Math.round(((p.last?.sold || 0) + (p.last?.lost || 0)) / 10) * 10 || 50); return [w, w * 2, w * 4]; };
 
@@ -72,7 +72,7 @@ export function physicalWeek(S) {
   const mult = trafficNow(S), rent = rentNow(S), own = ownStock(S);
   // поставка, замовлена минулого тижня: надійний приїжджає вчасно, дешевий інколи запізнюється
   let arrived = 0, late = false;
-  if (own && p.incoming > 0) { if (S.r.chance(SUP[p.sup].late)) late = true; else { arrived = p.incoming; p.stock += arrived; p.incoming = 0; } }
+  if (own && p.incoming > 0) { if (!hasStore(S) && S.r.chance(SUP[p.sup].late)) late = true; else { arrived = p.incoming; p.stock += arrived; p.incoming = 0; } }
   const raw = demandRaw(S, rec) * mult;
   if (own && !p.scale && raw > 0) p.scale = Math.max(1, Math.ceil(raw / FIRST_STOCK)); // перший тиждень продажів ≈ запас на старті
   const demand = own && p.scale ? Math.round(raw / p.scale) : 0;
@@ -83,10 +83,84 @@ export function physicalWeek(S) {
   s.cash += gain - rent; rec.rev = Math.round(baseRev + gain); rec.cost = Math.round(rec.cost + rent); rec.cash = Math.round(s.cash);
   // втома: довгі години й дві точки забирають сили засновника
   const tire = OPEN[p.open].energy + (p.points > 1 ? 3 : 0); if (tire) s.founder.energy = Math.max(0, s.founder.energy - tire);
-  p.lost = lost; p.last = { week: s.week, mult: Math.round(mult * 100) / 100, rent, gain, arrived, late, sold, lost, defect, stock: p.stock };
-  S.log(`Фізична точка: потік ×${p.last.mult}, оренда й зміни ${money(rent)}${own ? `, продано ${sold} шт., запас ${p.stock} шт.` : ''}.`);
+  p.lost = lost; p.last = { week: s.week, mult: Math.round(mult * 100) / 100, rent, gain, arrived, late, sold, lost, defect, stock: p.stock, upkeep: upkeepNow(S), boost: Math.round(trafficBoost(S) * 100) / 100 };
+  S.log(`Фізична точка: потік ×${p.last.mult}, оренда й зміни ${money(rent)}${own ? `, продано ${sold} шт., запас ${p.stock} шт.` : ''}${builds(S).items.length ? `. Будівлі міста: потік ×${p.last.boost}, утримання ${money(p.last.upkeep)}` : ''}.`);
   if (own && lost > 0) S.log(`Товару не вистачило: втрачено ${lost} покупок. Замовте більше.`);
   if (late) S.log('Поставку затримали: товар приїде пізніше.');
   if (defect > 0) S.log(`Брак: ${defect} шт. повернули покупці.`);
   return p.last;
+}
+
+/* ── будівництво міста: свої споруди на карті ── */
+// Карта міста (10 × 10). Малює її city.js, а правила (де можна будувати, що дає споруда) живуть тут, без DOM.
+export const MAP = {
+  N: 10,
+  HOUSES: [[0, 1], [2, 1], [3, 2], [8, 4], [9, 3], [3, 8], [3, 9], [8, 8], [9, 6], [0, 6]],
+  POND: ['8,1', '8,2', '9,1', '9,2'],
+  LAMPS: [[3, 4], [6, 4], [4, 6], [6, 6], [1, 4], [8, 6], [4, 2], [6, 8]],
+  FIXED: ['1,3', '4,4', '2,6', '7,3', '6,7', '8,7', '1,8'], // будівлі компанії (офіс, магазин, виробництво, склад, реклама, доставка, конкурент)
+};
+export const isRoad = (i, j) => i === 5 || j === 5;
+// base: ціна для середнього бізнесу (далі масштабується), gain: приріст потоку покупців, up: утримання за тиждень (частка ціни)
+export const BUILD = {
+  ad: { t: 'Рекламний щит', d: 'Привертає покупців. Краще працює біля будинків і доріг.', base: 8000, gain: .07, need: '' },
+  cafe: { t: 'Кав’ярня', d: 'Люди заходять на каву, а потім до вас. Теж додає потік.', base: 10000, gain: .05, need: '' },
+  store: { t: 'Склад', d: 'Запас під рукою: поставки більше не затримуються.', base: 12000, gain: 0, need: 'own' },
+  work: { t: 'Цех', d: 'Власний цех здешевлює товар приблизно на 10% за рівень.', base: 18000, gain: 0, need: 'own' },
+};
+export const MAX_LVL = 3, UPKEEP = .04, REFUND = .5;
+export const buildTypes = S => Object.keys(BUILD).filter(k => BUILD[k].need !== 'own' || ownStock(S));
+export const buildCost = (S, k) => sc(S, BUILD[k].base);
+export const upCost = (S, x) => Math.round(buildCost(S, x.t) * .7 * x.lvl / 100) * 100;
+export function demandAt(i, j) { // скільки покупців проходить повз ділянку: будинки поруч і дороги
+  let v = 0; for (const [a, b] of MAP.HOUSES) v += 1.5 / (1 + Math.abs(a - i) + Math.abs(b - j));
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (isRoad(i + dx, j + dy)) v += .12;
+  return Math.max(0, Math.min(1, v / 1.7));
+}
+const blocked = (i, j) => !Number.isInteger(i) || !Number.isInteger(j) || i < 0 || j < 0 || i >= MAP.N || j >= MAP.N || isRoad(i, j) || MAP.HOUSES.some(h => h[0] === i && h[1] === j) || MAP.POND.includes(i + ',' + j) || MAP.FIXED.includes(i + ',' + j) || MAP.LAMPS.some(l => l[0] === i && l[1] === j);
+// список споруд із перевіркою: збереження з чужими даними не ламає гру
+export function builds(S) {
+  const p = phys(S), seen = new Set();
+  if (!p.build || typeof p.build !== 'object' || !Array.isArray(p.build.items)) p.build = { items: [], seq: 0 };
+  p.build.items = p.build.items.filter(x => x && BUILD[x.t] && !blocked(x.i, x.j) && !seen.has(x.i + ',' + x.j) && seen.add(x.i + ',' + x.j));
+  for (const x of p.build.items) x.lvl = Math.max(1, Math.min(MAX_LVL, Math.round(+x.lvl) || 1));
+  return p.build;
+}
+export const builtAt = (S, i, j) => builds(S).items.find(x => x.i === i && x.j === j);
+export const hasStore = S => builds(S).items.some(x => x.t === 'store');
+export const workCut = S => Math.min(.3, builds(S).items.filter(x => x.t === 'work').reduce((a, x) => a + .1 * x.lvl, 0));
+export const trafficBoost = S => 1 + Math.min(.35, builds(S).items.reduce((a, x) => a + (BUILD[x.t].gain ? BUILD[x.t].gain * (.5 + demandAt(x.i, x.j)) * x.lvl : 0), 0));
+export const upkeepNow = S => builds(S).items.reduce((a, x) => a + Math.round(buildCost(S, x.t) * UPKEEP * x.lvl), 0);
+export const tileWhy = (S, i, j) => blocked(i, j) ? (isRoad(i, j) ? 'Тут дорога.' : MAP.POND.includes(i + ',' + j) ? 'Тут ставок.' : 'Ця ділянка зайнята.') : builtAt(S, i, j) ? 'Тут уже стоїть споруда.' : '';
+export function buildAt(S, k, i, j) {
+  if (!BUILD[k] || !buildTypes(S).includes(k)) return { ok: false, msg: 'Цього тут не збудувати.' };
+  const why = tileWhy(S, i, j); if (why) return { ok: false, msg: why };
+  const c = buildCost(S, k); if (S.s.cash < c) return { ok: false, msg: 'Не вистачає грошей на будівництво.' };
+  const b = builds(S); S.s.cash -= c; b.seq++; b.items.push({ id: b.seq, t: k, i, j, lvl: 1, paid: c });
+  S.log(`Збудовано: ${BUILD[k].t} за ${money(c)}.`);
+  return { ok: true, msg: `Збудовано: ${BUILD[k].t}` };
+}
+export function upgradeBuild(S, id) {
+  const x = builds(S).items.find(y => y.id === id); if (!x) return { ok: false, msg: 'Споруду не знайдено.' };
+  if (x.lvl >= MAX_LVL) return { ok: false, msg: 'Це найвищий рівень.' };
+  const c = upCost(S, x); if (S.s.cash < c) return { ok: false, msg: 'Не вистачає грошей.' };
+  S.s.cash -= c; x.lvl++; x.paid = (x.paid || 0) + c; S.log(`Покращено: ${BUILD[x.t].t}, рівень ${x.lvl}.`);
+  return { ok: true, msg: `${BUILD[x.t].t}: рівень ${x.lvl}` };
+}
+export function demolishBuild(S, id) {
+  const b = builds(S), x = b.items.find(y => y.id === id); if (!x) return { ok: false, msg: 'Споруду не знайдено.' };
+  const back = Math.round((x.paid || buildCost(S, x.t)) * REFUND); b.items = b.items.filter(y => y !== x); S.s.cash += back;
+  S.log(`Знесено: ${BUILD[x.t].t}. Повернуто ${money(back)}.`);
+  return { ok: true, msg: `Знесено, повернуто ${money(back)}` };
+}
+// скільки споруда дає: для підказок
+export function buildInfo(S, x) {
+  const T = BUILD[x.t]; if (T.gain) return `Потік +${Math.round(T.gain * (.5 + demandAt(x.i, x.j)) * x.lvl * 100)}% (попит тут ${Math.round(demandAt(x.i, x.j) * 100)}%)`;
+  return x.t === 'store' ? 'Поставки без затримок' : `Товар дешевший на ${Math.round(.1 * x.lvl * 100)}%`;
+}
+// найкраща вільна ділянка за попитом: щоб будувати й без миші
+export function bestTile(S) {
+  let best = null, bv = -1;
+  for (let i = 0; i < MAP.N; i++) for (let j = 0; j < MAP.N; j++) if (!tileWhy(S, i, j)) { const v = demandAt(i, j) - (Math.abs(i - 5) + Math.abs(j - 5)) * 1e-4; if (v > bv) { bv = v; best = [i, j]; } }
+  return best;
 }

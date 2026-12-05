@@ -5,6 +5,7 @@
 import { esc } from './ui.js';
 import { plural } from './sim.js';
 import { activeCrises, cityMood } from './crises.js';
+import { MAP, BUILD, builds, buildInfo, buildCost, tileWhy, demandAt, isRoad } from './physical.js';
 
 const W = 960, H = 600, N = 10, TW = 84, TH = 42, OX = 480, OY = 84, SLAB = 22;
 const px = (i, j) => [OX + (i - j) * TW / 2, OY + (i + j) * TH / 2];
@@ -34,10 +35,10 @@ const PH = {
 export const spotOf = (k, fmt) => (fmt === 'physical' && PH[k] ? { ...SPOT[k], ...PH[k] } : SPOT[k]);
 const SP = k => spotOf(k, C.fmt);
 const CHC = { ads: '#ff8fa3', bloggers: '#6aa8ff', social: '#b79bff', seo: '#2fb97a', events: '#ffc83a', wom: '#ffa05a', press: '#5cc9c9' };
-const POND = ['8,1', '8,2', '9,1', '9,2'];
-const LAMPS = [[3, 4], [6, 4], [4, 6], [6, 6], [1, 4], [8, 6], [4, 2], [6, 8]];
+const POND = MAP.POND;
+const LAMPS = MAP.LAMPS;
 const road = (i, j) => i === 5 || j === 5;
-const HOUSES = [[0, 1], [2, 1], [3, 2], [8, 4], [9, 3], [3, 8], [3, 9], [8, 8], [9, 6], [0, 6]];
+const HOUSES = MAP.HOUSES;
 const TREES = []; { const taken = new Set([...Object.values(SPOT).map(b => b.at.join(',')), ...POND, ...HOUSES.map(h => h.join(',')), ...LAMPS.map(l => l.join(','))]); for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { if (road(i, j) || taken.has(i + ',' + j)) continue; const r = rnd(i, j); if (r > .78) TREES.push({ i, j, kind: r > .9 ? 1 : 0 }); } }
 
 const nfOf = h => h < 5 ? 1 : h < 7 ? 1 - (h - 5) / 2 : h < 18 ? 0 : h < 20 ? (h - 18) / 2 : 1;
@@ -62,7 +63,7 @@ export function cityPlan(S) {
   return out;
 }
 
-const C = { fmt: 'online', raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], cars: [], carAcc: 0, pend: false, crises: [], mood: '', rain: [], leave: [], leaveAcc: 0 };
+const C = { tool: '', heat: false, build: [], ht: null, htWhy: '', fmt: 'online', raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], cars: [], carAcc: 0, pend: false, crises: [], mood: '', rain: [], leave: [], leaveAcc: 0 };
 export function cityCelebrate() { // конфеті над містом: щойно виконана місія чи готова функція
   for (let i = 0; i < 60; i++) pt({ type: 'conf', x: 120 + Math.random() * 720, y: -10, vx: (Math.random() - .5) * 60, vy: 60 + Math.random() * 120, g: 40, ttl: 2.4, col: ['#ff8fa3', '#6aa8ff', '#ffd34d', '#2fb97a', '#b79bff'][i % 5] });
   C.flash = 1;
@@ -81,6 +82,7 @@ export function cityMarkup(S) {
 export function paintCity(root, S, L) {
   const cv = root.querySelector('canvas.lv-city'); if (!cv) return;
   C.S = S; C.L = L; C.fmt = S.s.flags.format || 'online'; C.plan = cityPlan(S);
+  C.tool = !ON() && L.tool ? L.tool : ''; C.heat = !ON() && !!L.heat; C.build = ON() ? [] : builds(S).items; if (!C.tool) C.ht = null;
   const seen = C.seen.get(S.s) || (C.seen.set(S.s, new Set()), C.seen.get(S.s)), first = seen.size === 0;
   for (const p of C.plan) if (!seen.has(p.k)) { seen.add(p.k); tween.set(p.k, first ? -99 : C.t); }
   C.target = L.tick % 2 ? 19 : 10;
@@ -88,8 +90,8 @@ export function paintCity(root, S, L) {
   if (cv !== C.cv) { // нове полотно: прив'язуємо події
     C.cv = cv; C.hov = null; C.tip = null;
     const stage = cv.parentElement; let tip = stage.querySelector('.lv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'lv-tip'; tip.hidden = true; stage.appendChild(tip); } C.tipEl = tip;
-    cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
-    cv.addEventListener('click', () => { if (C.hov) cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov })); });
+    cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.ht = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
+    cv.addEventListener('click', () => { if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else if (C.hov) cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov })); });
     if (C.reduce) C.hour = C.target; // без плавної зміни дня й ночі
   }
   if (C.reduce) { C.hour = C.target; draw(); return; }
@@ -260,6 +262,36 @@ function roof(b, g, top, nf) {
   else if (b.k === 'mkt') { cx.fillStyle = '#6a7280'; cx.fillRect(x - 1.5, y - 8, 3, 12); poly([[x - 26, y - 34], [x + 26, y - 34], [x + 26, y - 8], [x - 26, y - 8]], '#fff', '#c8ccd6'); const cols = ['#e8833a', '#f7b955', '#3d5afe', '#1f9d6a']; for (let k = 0; k < 4; k++) { const hh = y - 30 + Math.abs(Math.sin(t * 1.5 + k)) * -6; poly([[x - 22 + k * 11, y - 12], [x - 14 + k * 11, y - 12], [x - 14 + k * 11, hh], [x - 22 + k * 11, hh]], cols[k]); } }
   else if (b.k === 'sup') { cx.strokeStyle = '#e9ecf3'; cx.lineWidth = 3; cx.beginPath(); cx.arc(x, y + 1, 10, Math.PI, 0); cx.stroke(); cx.fillStyle = '#1d2330'; cx.fillRect(x - 13, y, 5, 6); cx.fillRect(x + 8, y, 5, 6); cx.lineWidth = 1; }
 }
+
+const BH = { ad: 0, store: 34, work: 36, cafe: 30 };
+const BCOL = { store: '#b4bac4', work: '#c98d5a', cafe: '#e8b86b' };
+const bHeight = x => (BH[x.t] || 0) + (x.lvl - 1) * 7;
+function bItem(x, nf, ghost) { // споруда, яку збудував гравець
+  const H = bHeight(x), g = geo(x.i, x.j, H, x.t === 'ad' ? 1.5 : 5), g0 = geo(x.i, x.j, 0, x.t === 'ad' ? 1.5 : 5);
+  if (ghost) cx.globalAlpha = .6;
+  poly([g0.R, g0.B, [g0.B[0] + 10, g0.B[1] + 4], [g0.R[0] + 10, g0.R[1] + 4]], 'rgba(40,50,30,.16)');
+  if (x.t === 'ad') {
+    const z0 = 24, z1 = 50 + (x.lvl - 1) * 6;
+    for (const u of [.14, .86]) { const p = lf(g0, u, 0); cx.fillStyle = '#6b6f78'; cx.fillRect(p[0] - 2, p[1] - z0, 4, z0); }
+    const q = [lf(g0, .04, z0), lf(g0, .96, z0), lf(g0, .96, z1), lf(g0, .04, z1)];
+    poly(q, '#e8505b', '#1c1c1c'); poly([q[0], q[1], [q[1][0], q[1][1] - (z1 - z0) * .45], [q[0][0], q[0][1] - (z1 - z0) * .45]], '#f08a3a');
+    cx.save(); cx.transform(1, .5, 0, 1, q[0][0] + 5, q[0][1] - 8); cx.fillStyle = '#fff'; cx.font = 'bold 8px system-ui'; cx.textAlign = 'left'; cx.fillText('АКЦІЯ', 0, -(z1 - z0) * .45 - 3); cx.restore();
+  } else {
+    prism(geo(x.i, x.j, 3, 1.5), '#d9dce4');
+    const gg = geo(x.i, x.j, H, 5); prism(gg, BCOL[x.t], 3);
+    if (x.t === 'store') { whDoors(gg); poly([lf(gg, .1, H * .8), lf(gg, .9, H * .8), lf(gg, .9, H * .83), lf(gg, .1, H * .83)], 'rgba(0,0,0,.18)'); }
+    else if (x.t === 'work') { windows(gg, { at: [x.i, x.j] }, nf); poly([rf(gg, .15, 3), rf(gg, .8, 3), rf(gg, .8, H * .55), rf(gg, .15, H * .55)], '#5b3a22');
+      const tx = gg.cxm - 12, ty = gg.cym - H - 4; cx.fillStyle = '#8b6f5a'; cx.fillRect(tx, ty - 22, 7, 22); cx.fillStyle = '#6b5443'; cx.fillRect(tx - 1, ty - 24, 9, 3);
+      if (!ghost && !C.reduce && Math.random() < .05 * C.sp) pt({ type: 'dust', x: tx + 3, y: ty - 26, vy: -16, ttl: 1.8 }); }
+    else { poly([lf(gg, .08, 3), lf(gg, .66, 3), lf(gg, .66, H * .55), lf(gg, .08, H * .55)], nf > .4 ? '#ffe9a8' : '#cfe8f7'); poly([lf(gg, .72, 3), lf(gg, .9, 3), lf(gg, .9, H * .5), lf(gg, .72, H * .5)], '#5b3a22');
+      for (let k = 0; k < 6; k++) { const u0 = .04 + k * .16; poly([lf(gg, u0, H * .5 + 12), lf(gg, u0 + .16, H * .5 + 12), lf(gg, u0 + .16, H * .5), lf(gg, u0, H * .5)], k % 2 ? '#fff' : '#2f8f83'); }
+      poly([rf(gg, .2, 8), rf(gg, .6, 8), rf(gg, .6, 20), rf(gg, .2, 20)], nf > .4 ? '#ffd873' : '#cfe3fa'); }
+    for (let k = 0; k < x.lvl; k++) { cx.fillStyle = '#ffd34d'; cx.strokeStyle = '#a98a00'; cx.beginPath(); cx.arc(gg.cxm - (x.lvl - 1) * 6 + k * 12, gg.cym - H - 12, 3.4, 0, 7); cx.fill(); cx.stroke(); }
+  }
+  if (!ghost && C.hov === 'b:' + x.id) { cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(g.L[0], g.L[1] - 3); cx.lineTo(g.L[0], g.L[1] - H - 4); cx.lineTo(g.T[0], g.T[1] - H - 4); cx.lineTo(g.R[0], g.R[1] - H - 4); cx.lineTo(g.R[0], g.R[1] - 3); cx.stroke(); cx.lineWidth = 1; }
+  cx.globalAlpha = 1;
+}
+const dia = (i, j) => [px(i, j), px(i + 1, j), px(i + 1, j + 1), px(i, j + 1)];
 function building(b, grow, nf) {
   const sp = SP(b.k), col = b.col || sp.c, e = 1 - Math.pow(1 - grow, 3), Hh = Math.max(4, b.h * e * (b.build ? .55 : 1)), at = sp.at;
   const g0 = geo(at[0], at[1], 0, 4.5); poly([g0.R, g0.B, [g0.B[0] + Hh * .5, g0.B[1] + Hh * .18], [g0.R[0] + Hh * .5, g0.R[1] + Hh * .18]], 'rgba(40,50,30,.16)');
@@ -329,9 +361,12 @@ function draw() {
   island(nf);
   for (let s = 0; s < 2 * N - 1; s++) for (let i = 0; i < N; i++) { const j = s - i; if (j < 0 || j >= N) continue; const [x, y] = px(i, j); tile(i, j, x, y); }
   if (C.fmt !== 'physical') C.pk.forEach(p => { p.tr.forEach((q, k) => { const [x, y] = px(q[0], q[1]); cx.globalAlpha = (k + 1) / p.tr.length * .5; cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 2.8, 0, 7); cx.fill(); }); cx.globalAlpha = 1; const [x, y] = px(p.i, p.j); cx.save(); cx.shadowColor = '#6ee7ff'; cx.shadowBlur = 12; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y + TH / 2, 4.6, 0, 7); cx.fill(); cx.restore(); cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 3.2, 0, 7); cx.fill(); });
-  const items = []; if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: SP(b.k).at[0] + SP(b.k).at[1], b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => items.push({ z: o.i + o.j + .02, o })); if (!ON()) HOUSES.forEach(h => items.push({ z: h[0] + h[1] + .01, h })); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
+  if (!ON() && (C.tool || C.heat)) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { if (isRoad(i, j) || POND.includes(i + ',' + j) || HOUSES.some(h => h[0] === i && h[1] === j)) continue; poly(dia(i, j), `rgba(255,120,20,${(demandAt(i, j) * .55).toFixed(2)})`); }
+  const bAt = new Set(C.build.map(x => x.i + ',' + x.j));
+  const items = []; if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: SP(b.k).at[0] + SP(b.k).at[1], b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => items.push({ z: h[0] + h[1] + .01, h })); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
   items.sort((a, b) => a.z - b.z);
-  items.forEach(it => { if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(it.b.k) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else lamp(it.l, nf); });
+  items.forEach(it => { if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(it.b.k) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
+  if (!ON() && C.tool && C.ht) { const [i, j] = C.ht, ok = !C.htWhy; poly(dia(i, j), ok ? 'rgba(60,200,120,.42)' : 'rgba(220,70,70,.42)', ok ? '#1f9d6a' : '#d64545'); if (ok) bItem({ t: C.tool, i, j, lvl: 1, id: 0 }, nf, true); }
   drawP(); cx.restore();
   if (!ON()) { cx.globalCompositeOperation = 'multiply'; cx.fillStyle = mix(mix('#ffffff', '#ffd2ad', dk * .9), '#8d91a3', nf); cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over'; }
   if (C.mood === 'bad') {
@@ -401,10 +436,17 @@ function frame(now) {
 const inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > y) !== (pts[j][1] > y) && x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c; return c; };
 function onMove(e) {
   const r = C.cv.getBoundingClientRect(), k = W / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k - (C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
+  if (C.tool && !ON()) {
+    const gi = ((y - OY) / (TH / 2) + (x - OX) / (TW / 2)) / 2, gj = ((y - OY) / (TH / 2) - (x - OX) / (TW / 2)) / 2, i = Math.floor(gi), j = Math.floor(gj);
+    C.ht = i >= 0 && j >= 0 && i < N && j < N ? [i, j] : null; C.htWhy = C.ht ? tileWhy(C.S, i, j) : 'Поза картою.'; C.hov = null; C.cv.style.cursor = C.ht ? (C.htWhy ? 'not-allowed' : 'copy') : '';
+    const tip = C.tipEl; if (tip) { if (C.ht) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (e.clientY - r.top + 16) + 'px'; tip.innerHTML = C.htWhy ? `<b>Тут не можна</b>${esc(C.htWhy)}` : `<b>${esc(BUILD[C.tool].t)}</b>Ціна ${Math.round(buildCost(C.S, C.tool)).toLocaleString('uk')} ₴. Попит тут ${Math.round(demandAt(i, j) * 100)}%.`; } else tip.hidden = true; }
+    if (C.reduce) draw(); return;
+  }
   let hit = null;
-  [...C.plan].sort((a, b) => SP(b.k).at[0] + SP(b.k).at[1] - SP(a.k).at[0] - SP(a.k).at[1]).forEach(b => { if (hit) return; const at = SP(b.k).at, g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = b.k; });
+  [...C.build].sort((a, b) => b.i + b.j - a.i - a.j).forEach(b => { if (hit) return; const g = geo(b.i, b.j, bHeight(b) + 4, b.t === 'ad' ? 1.5 : 5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = 'b:' + b.id; });
+  if (!hit) [...C.plan].sort((a, b) => SP(b.k).at[0] + SP(b.k).at[1] - SP(a.k).at[0] - SP(a.k).at[1]).forEach(b => { if (hit) return; const at = SP(b.k).at, g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = b.k; });
   C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
   const tip = C.tipEl; if (!tip) return;
-  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (e.clientY - r.top + 16) + 'px'; tip.innerHTML = `<b>${esc(SP(hit).n)}</b>${esc(SP(hit).d)}`; } else tip.hidden = true;
+  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(SP(hit).n)}</b>${esc(SP(hit).d)}`; } else tip.hidden = true;
   if (C.reduce) draw();
 }

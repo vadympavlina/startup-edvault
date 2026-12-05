@@ -939,3 +939,22 @@ body.simple .adv { display: none; }
 .fin-adv ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; } .fin-adv { margin-bottom: 12px; }
 .fin-act { margin-top: 8px; }
 @media (max-width: 900px) { .fin-kpi { grid-template-columns: repeat(2, 1fr); } .fin-grid { grid-template-columns: 1fr; } .fin-top { flex-direction: column; align-items: flex-start; } }
+
+/* ── будівництво міста (фізичний формат) ── */
+.lv-col { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.bb { background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; box-shadow: 4px 4px 0 var(--ink); }
+.bb-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bb-h span { flex: 1 1 220px; color: var(--tx3); font-size: 13px; }
+.bb-heat[aria-pressed="true"] { background: #ffd9b8; }
+.bb-c { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.bb-i { display: grid; gap: 2px; justify-items: start; text-align: left; border: 2px solid var(--ink); border-radius: 12px; background: #fff; padding: 8px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+.bb-i:hover:not(:disabled) { background: #f3f6ff; }
+.bb-i.on { background: #e6ecff; box-shadow: 0 0 0 3px #3d5afe; }
+.bb-i:disabled { opacity: .5; cursor: not-allowed; }
+.bb-ic { display: block; width: 56px; height: 44px; }
+.bb-ic svg { width: 100%; height: 100%; }
+.bb-i b { font-size: 14px; }
+.bb-i small { font-size: 12px; color: var(--tx3); line-height: 1.3; }
+.bb-i em { font-style: normal; font-weight: 800; font-size: 13px; }
+.bb-a { display: flex; gap: 8px; flex-wrap: wrap; }
+.bb-n { margin: 0; font-size: 12.5px; color: var(--tx3); }
