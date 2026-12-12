@@ -295,7 +295,7 @@ function bItem(x, nf, ghost) { // споруда, яку збудував гра
 }
 const dia = (i, j) => [px(i, j), px(i + 1, j), px(i + 1, j + 1), px(i, j + 1)];
 function building(b, grow, nf) {
-  const sp = SP(b.k), col = b.col || sp.c, e = 1 - Math.pow(1 - grow, 3), Hh = Math.max(4, b.h * e * (b.build ? .55 : 1)), at = sp.at;
+  const sp = b.at ? b : SP(b.k), col = b.col || sp.c, e = 1 - Math.pow(1 - grow, 3), Hh = Math.max(4, b.h * e * (b.build ? .55 : 1)), at = sp.at;
   const g0 = geo(at[0], at[1], 0, 4.5); poly([g0.R, g0.B, [g0.B[0] + Hh * .5, g0.B[1] + Hh * .18], [g0.R[0] + Hh * .5, g0.R[1] + Hh * .18]], 'rgba(40,50,30,.16)');
   prism(geo(at[0], at[1], 5, 1.5), ON() ? '#1c2a5a' : '#d9dce4');
   const g = geo(at[0], at[1], Hh, 4.5); prism(g, col, 5);
@@ -312,6 +312,7 @@ function building(b, grow, nf) {
   poly([[cr.L[0], cr.L[1] - Hh - 4], [cr.T[0], cr.T[1] - Hh - 4], [cr.R[0], cr.R[1] - Hh - 4], [cr.B[0], cr.B[1] - Hh - 4]], sh(col, 1.22));
   if (C.fmt === 'physical' && b.k === 'app') shopFront(g, nf); else if (C.fmt === 'physical' && b.k === 'srv') whDoors(g); else windows(g, { at }, nf);
   poly([lf(g, .4, 5), lf(g, .6, 5), lf(g, .6, 19), lf(g, .4, 19)], '#2b3245'); poly([lf(g, .4, 19), lf(g, .6, 19), lf(g, .6, 22), lf(g, .4, 22)], '#fff');
+  if (b.at) return; // фонові будинки без підписів та дій компанії
   const top = [g.cxm, g.cym - Hh - 4]; roof({ k: b.k }, g, top, nf);
   if (C.hov === b.k) { cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(g.L[0], g.L[1] - 5); cx.lineTo(g.L[0], g.L[1] - Hh - 4); cx.lineTo(g.T[0], g.T[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - 5); cx.stroke(); cx.lineWidth = 1; }
   label(b, top[0], top[1] - (b.k === 'app' ? 46 : b.k === 'hq' ? 44 : b.k === 'mkt' ? 46 : 34), col);
@@ -331,100 +332,38 @@ function dot(x, y, radius, color) {
 function box(x, y, w, h, r, color) {
   cx.fillStyle = color; rr(x, y, w, h, r); cx.fill();
 }
-function star(x, y, r, n = 5) {
-  poly(Array.from({ length: n * 2 }, (_, k) => {
-    const a = k * Math.PI / n, d = k % 2 ? r * .45 : r;
-    return [x + d * Math.sin(a), y - d * Math.cos(a)];
-  }), '#fff384', '#f59a29');
+// Нові квартали продовжують сітку міста за межами ділянок гравця.
+// Кожен ряд примикає до попереднього, а п'ята клітинка продовжує дорогу.
+function districtDepth(level, right) {
+  return Math.floor((level + (right ? 0 : 1)) / 2);
 }
-// Пам’ятки використовують ті ж проєкцію, освітлення й фасади, що й будинки на карті.
-function block(x, y, w, h, color) {
-  const g = { L:[x-w,y], R:[x+w,y], B:[x,y+w/2], T:[x,y-w/2], H:h };
-  prism(g,color);
-  return g;
-}
-function pavilion(x,y,w,h,color,panes) {
-  const g = block(x,y,w,h,color);
-  for (const face of [lf,rf]) {
-    for (let i=0;i<panes;i++) {
-      const a=(i+.18)/panes, b=(i+.82)/panes;
-      poly([face(g,a,h-9),face(g,b,h-9),face(g,b,h-22),face(g,a,h-22)],
-        ON() ? '#ffe79a' : '#cfe8fb');
-    }
-    poly([face(g,0,3),face(g,1,3),face(g,1,0),face(g,0,0)],'#ffffff99');
-  }
-  return g;
-}
-function market() {
-  const g = pavilion(0,0,41,40,ON() ? '#7169dd' : '#e89242',3);
-  const peak = [0,-79];
-  for (const face of [lf,rf]) {
-    for (let k=0;k<5;k++) {
-      const a=k/5, b=(k+1)/5;
-      const col = sh(k%2 ? '#fff3cd' : '#eb5260',face===lf ? 1 : .78);
-      poly([face(g,a,39),face(g,b,39),peak],col);
-      poly([face(g,a,39),face(g,b,39),face(g,b,33),face(g,a,33)],sh(col,.85));
+function neighborhoods(items, level) {
+  for (const right of [false, true]) {
+    const at = (row, n) => right ? [n, -row] : [-row, n];
+    for (let row = 1; row <= districtDepth(level, right); row++) {
+      const last = N - row;
+      const a = px(...at(row, last + 1)), b = px(...at(row - 1, last + 1));
+      const edge = (height, color) => poly([a,b,[b[0],b[1]+height],[a[0],a[1]+height]],color);
+      edge(ON() ? 20 : 26, ON() ? (right ? '#0f1838' : '#18234f') : (right ? '#765536' : '#96714a'));
+      edge(ON() ? 2 : 6, ON() ? '#6ee7ff' : (right ? '#5f8f45' : '#78a857'));
+      for (let n = row - 1; n <= last; n++) {
+        const pos = at(row, n), [i,j] = pos, z = i+j;
+        tile(i,j);
+        if (road(i,j)) continue;
+        if (n === 4 || n === last || n === row - 1) {
+          items.push({z, o:{i,j,kind:n === 4 ? 1 : 0}});
+        } else if (n === 6 && row === 1) {
+          items.push({z, l:pos});
+        } else if (!ON() && (n === 1 || n === 8 || (row === 1 && n === 3))) {
+          items.push({z, h:pos});
+        } else {
+          const height = row === 1 ? (n === 2 ? 54 : 38) : (n === 3 ? 88 : n === 7 ? 48 : n === 6 ? 36 : 54);
+          const palette = ON() ? ['#485aaa','#397f99','#645ab0'] : ['#8a8f99','#529487','#ab805a'];
+          items.push({z, district:{at:pos, h:height, col:palette[(n + row + Number(right)) % 3]}});
+        }
+      }
     }
   }
-  box(-1,-96,2,18,1,'#fff');
-  poly([[1,-96],[22,-90],[1,-84]],'#ffb835');
-}
-function wheel(t) {
-  cx.lineWidth = 4;
-  for (const r of [51,43,49]) {
-    cx.strokeStyle = r === 51 ? '#6552ac' : r === 43 ? '#ff6a91' : '#fff7c5';
-    cx.beginPath(); cx.arc(0,-62,r,0,7); cx.stroke();
-  }
-  for (let i = 0; i < 10; i++) {
-    const a = t * .24 + Math.PI * i / 5, x = Math.cos(a)*49, y = Math.sin(a)*49-62;
-    cx.lineWidth = 2; cx.strokeStyle = '#ffe7a0';
-    cx.beginPath(); cx.moveTo(0,-62); cx.lineTo(x,y); cx.stroke();
-    box(x-9,y-5,18,16,6,candy[i%5]); box(x-6,y-3,12,7,3,'#ecffff');
-  }
-  for (const side of [-1,1]) poly([[0,-70],[side*33,5],[side*21,5],[0,-52]],'#5271dc');
-  block(0,0,39,7,ON() ? '#6967e1' : '#ce8655');
-  dot(0,-62,15,'#ff784f'); star(0,-62,12);
-}
-function observatory(t) {
-  pavilion(0,0,43,38,ON() ? '#597bd9' : '#529599',3);
-  block(0,-38,45,4,ON() ? '#6ee7ff' : '#e0e1df');
-  dot(0,-50,32,'#584cb1'); dot(-5,-52,28,'#8175e3');
-  cx.save(); cx.translate(0,-61); cx.rotate(-.72 + Math.sin(t*.55)*.15);
-  box(-7,-10,64,20,6,'#ffab42'); box(15,-13,36,26,4,'#ffe6a5');
-  box(47,-16,10,32,4,'#373e83'); box(55,-12,5,24,3,'#80fcff');
-  cx.restore(); dot(0,-61,10,'#fff'); dot(0,-61,6,'#55c6ef');
-}
-function castle() {
-  for (const x of [0,-32,32]) {
-    const h = x ? 45 : 76, w = x ? 18 : 26, y = x ? 1 : -5;
-    const g = pavilion(x,y,w,h,ON() ? '#8181f2' : '#ffe3ac', x ? 1 : 2);
-    const tip = [x,y-h-30];
-    for (const face of [lf,rf]) {
-      poly([face(g,0,h),face(g,1,h),tip],sh(x ? '#e85369' : '#865fea',face===lf ? 1 : .73));
-    }
-    star(...tip,x ? 6 : 14);
-  }
-  const gate = block(0,13,15,27,ON() ? '#6a59d4' : '#dfaa6e');
-  poly([lf(gate,.22,0),lf(gate,.78,0),lf(gate,.78,17),lf(gate,.5,21),lf(gate,.22,17)],'#493461');
-}
-function satellite(x, y, paint) {
-  const t = C.reduce ? 0 : C.t;
-  cx.save(); cx.translate(x, y + 3*Math.sin(t+x));
-  const halo = cx.createRadialGradient(0,-32,15,0,-32,105);
-  halo.addColorStop(0,ON() ? '#8564ff99' : '#fff9c9cc'); halo.addColorStop(1,'#ffffff00');
-  box(-106,-138,212,212,1,halo);
-  block(0,18,79,16,ON() ? '#1b2a5e' : '#906540');
-  block(0,6,80,6,ON() ? '#4ccfee' : '#649b4d');
-  block(0,0,80,1,ON() ? '#142657' : '#86b866');
-  poly([[0,22],[45,0],[66,5],[23,27]],'#19293635');
-  for (const side of [-1,1]) {
-    cx.save();
-    cx.translate(side*57,1); cx.scale(.65,.65); cx.translate(-OX,-OY-TH/2-4);
-    tree({i:0,j:0},nfOf(C.hour)); cx.restore();
-    for (let k=0;k<4;k++) dot(side*(10+k*12),35-k*6,2,ON() ? '#a0fbff' : '#fff6a6');
-    star(side*60,-55,5+Math.sin(t*2+side),4);
-  }
-  paint(t); cx.restore();
 }
 
 // Декоративний рух незалежний від покупців, складу та продажів.
@@ -433,9 +372,10 @@ function streetLife(items) {
     const count = walking ? C.progress.walkers : C.progress.cars;
     for (let k=0;k<count;k++) {
       const lane = k%4, direction = lane<2 ? 1 : -1;
-      const spacing = N / Math.ceil((count-lane)/4);
-      const u = (Math.floor(k/4)*spacing + lane*2.32 + .9 + C.t*(walking ? .46 : 1.16)) % N;
-      const along = (direction>0 ? u : N-u)-.5, across = 5 + direction*(walking ? .425 : .16);
+      const depth = districtDepth(C.progress.level, lane % 2), length = N + depth;
+      const spacing = length / Math.ceil((count-lane)/4);
+      const u = (Math.floor(k/4)*spacing + lane*2.32 + .9 + C.t*(walking ? .46 : 1.16)) % length;
+      const along = (direction>0 ? u-depth : N-u)-.5, across = 5 + direction*(walking ? .425 : .16);
       const [i,j] = lane%2 ? [across,along] : [along,across];
       const col = candy[k%candy.length];
       if (walking) items.push({z:i+j+.05,p:{i,j,col,hair:HR[k%HR.length],ph:k}});
@@ -489,7 +429,7 @@ function festivalBalloons() {
   for (let i = 0; i < count; i++) {
     const t = C.reduce ? 0 : C.t;
     cx.save();
-    cx.translate(40 + i * 51 + 9 * Math.sin(t * .45 + i), 90 - 38 * (i % 2) + 8 * Math.sin(t + i));
+    cx.translate(40 + i * 51 + 6 * Math.sin(t * .45 + i), 68 - 28 * (i % 2) + 6 * Math.sin(t + i));
     cx.strokeStyle = '#503968';
     cx.lineWidth = 2;
     cx.beginPath();
@@ -511,23 +451,21 @@ function draw() {
   C.pend = S.s.inbox.some(m => m.choices && m.chosen == null && m.until === S.s.week); C.crises = activeCrises(S); C.mood = cityMood(S);
   sky(nf, dk);
   const { level } = C.progress;
-  if (level >= 3) satellite(688,134,observatory);
-  if (level >= 4) satellite(267,139,castle);
   festivalBalloons();
   cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
   cx.fillStyle = 'rgba(0,0,0,.09)'; cx.beginPath(); cx.ellipse(OX, OY + N * TH + SLAB + 120, 330, 20, 0, 0, 7); cx.fill();
+  const items = [];
+  neighborhoods(items, level);
   island(nf);
   for (let s = 0; s < 2 * N - 1; s++) for (let i = 0; i < N; i++) { const j = s - i; if (j < 0 || j >= N) continue; const [x, y] = px(i, j); tile(i, j, x, y); }
   if (C.fmt !== 'physical') C.pk.forEach(p => { p.tr.forEach((q, k) => { const [x, y] = px(q[0], q[1]); cx.globalAlpha = (k + 1) / p.tr.length * .5; cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 2.8, 0, 7); cx.fill(); }); cx.globalAlpha = 1; const [x, y] = px(p.i, p.j); cx.save(); cx.shadowColor = '#6ee7ff'; cx.shadowBlur = 12; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y + TH / 2, 4.6, 0, 7); cx.fill(); cx.restore(); cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 3.2, 0, 7); cx.fill(); });
   if (!ON() && (C.tool || C.heat)) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { if (isRoad(i, j) || POND.includes(i + ',' + j) || HOUSES.some(h => h[0] === i && h[1] === j)) continue; poly(dia(i, j), `rgba(255,120,20,${(demandAt(i, j) * .55).toFixed(2)})`); }
   const bAt = new Set(C.build.map(x => x.i + ',' + x.j));
-  const items = []; if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: SP(b.k).at[0] + SP(b.k).at[1], b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => items.push({ z: h[0] + h[1] + .01, h })); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
+  if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: SP(b.k).at[0] + SP(b.k).at[1], b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => items.push({ z: h[0] + h[1] + .01, h })); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
   streetLife(items);
   items.sort((a, b) => a.z - b.z);
-  items.forEach(it => { if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(it.b.k) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
+  items.forEach(it => { if (it.district) building(it.district, 1, nf); else if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(it.b.k) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
   if (!ON() && C.tool && C.ht) { const [i, j] = C.ht, ok = !C.htWhy; poly(dia(i, j), ok ? 'rgba(60,200,120,.42)' : 'rgba(220,70,70,.42)', ok ? '#1f9d6a' : '#d64545'); if (ok) bItem({ t: C.tool, i, j, lvl: 1, id: 0 }, nf, true); }
-  if (level >= 1) satellite(120,466,market);
-  if (level >= 2) satellite(840,477,wheel);
   drawP(); cx.restore();
   if (!ON()) { cx.globalCompositeOperation = 'multiply'; cx.fillStyle = mix(mix('#ffffff', '#ffd2ad', dk * .9), '#8d91a3', nf); cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over'; }
   if (C.mood === 'bad') {

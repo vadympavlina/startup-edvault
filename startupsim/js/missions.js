@@ -45,7 +45,7 @@ export function missionsCard(S) {
 const districts = ['Містечко мрій', 'Квартал майстрів', 'Площа винаходів', 'Місто зірок', 'Столиця ідей'];
 const stamps = ['🚀', '🙌', '💎', '🛠️', '📣', '🤝', '🎪', '🪙', '💚', '🛡️', '🌍', '🌈', '📦', '🏪'];
 
-const landmarks = ['Старт', 'Ярмарок', 'Колесо огляду', 'Обсерваторія', 'Зоряний замок'];
+const landmarks = ['Старт', 'Житловий квартал', 'Зелена вулиця', 'Діловий квартал', 'Проспект висоток'];
 export function cityProgress(S) {
   const all = missionState(S), earned = all.filter(m => m.was || m.ok).length;
   const level = Math.min(districts.length - 1, Math.floor(earned / 3));
