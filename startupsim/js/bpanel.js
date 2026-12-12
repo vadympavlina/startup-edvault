@@ -2,10 +2,10 @@
 // кожна кнопка викликає ту саму дію, що й відповідний розділ (години, ціна, бюджети, черга функцій, листи).
 import { esc } from './ui.js';
 import { icon } from './icons.js';
-import { money, num, pct, HOURS } from './sim.js';
+import { money, num, pct, HOURS, plural } from './sim.js';
 import { CHANNELS, roleName } from './data.js';
 import { crisisOf } from './crises.js';
-import { LOC, OPEN, SUP, phys, rentNow, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
+import { LOC, OPEN, SUP, phys, rentNow, siteCost, UPKEEP, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -19,7 +19,7 @@ export const BP = {
 // фізичний формат: інші назви, ті самі місця
 const PHP = {
   hq: { n: 'Офіс', d: 'Ваш час, цільові покупці й листи, що чекають рішення.' },
-  app: { n: 'Магазин', d: 'Локація, години роботи, ціна й друга точка.', go: 'pricing', goT: 'До цін', c: '#c0508f' },
+  app: { n: 'Магазин', d: 'Оберіть місце, графік і ціну. Витрати на оренду повторюються щотижня.', go: 'pricing', goT: 'До цін', c: '#c0508f' },
   dev: { n: 'Виробництво', d: 'Що вдосконалює команда в товарі.', c: '#7a6a55' },
   srv: { n: 'Склад', d: 'Запас товару, постачальник і замовлення.', c: '#8a8f99', go: 'dash', goT: 'На головну' },
   mkt: { n: 'Реклама', d: 'Вивіски й реклама привертають покупців.' },
@@ -29,99 +29,180 @@ const HR = [['product', 'Продукт', 'code'], ['customers', 'Клієнти
 // наймання прямо з панелі: ті самі дії, що в розділі «Команда» (співбесіда, пропозиція, підвищення, звільнення)
 function people(S, roles, what) {
   const s = S.s, team = s.team.filter(m => !m.leaving && roles.includes(m.role)), cands = s.candidates.filter(c => roles.includes(c.role));
-  const mem = m => `<div class="cb-p"><div><b>${esc(m.name)}</b><small>${esc(roleName(m.role, m.fem))}, рівень ${m.skill} з 5 · ${money(m.salary)}/міс</small><div class="cb-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(m.morale)}" aria-label="Настрій"><i style="width:${Math.round(m.morale)}%;${m.morale < 40 ? 'background:#d64545' : ''}"></i></div><small>настрій ${Math.round(m.morale)}%</small></div>${m.cofounder || m.intern ? '' : `<span class="cb-a"><button class="btn sm" data-act="raise" data-id="${esc(m.id)}">+10%</button><button class="btn sm ghost danger" data-act="fire" data-id="${esc(m.id)}">Звільнити</button></span>`}</div>`;
-  const cand = c => `<div class="cb-p"><div><b>${esc(c.name)}</b><small>${esc(roleName(c.role, c.fem))}, ${c.seen ? 'рівень ' + c.skill + ' з 5' : 'рівень ' + c.lo + '–' + c.hi + ' (уточніть на співбесіді)'}</small><small>хоче ${money(c.ask)} на місяць</small></div><span class="cb-a">${c.seen ? '' : '<button class="btn sm" data-act="meet" data-id="' + esc(c.id) + '">Співбесіда</button>'}<button class="btn sm primary" data-act="offer" data-id="${esc(c.id)}">Запропонувати</button></span></div>`;
-  return `${sec('Люди: ' + what)}${team.length ? team.map(mem).join('') : info('Поки нікого немає: ви робите все самі.')}
+  const mem = m => `<div class="cb-p"><div><b>${esc(m.name)}</b><small>${esc(roleName(m.role, m.fem))}, рівень ${m.skill} з 5 · ${money(m.salary)}/міс</small><div class="cb-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(m.morale)}" aria-label="Настрій"><i style="width:${Math.round(m.morale)}%;${m.morale < 40 ? 'background:#d64545' : ''}"></i></div><small>настрій ${Math.round(m.morale)}%</small></div>${m.cofounder || m.intern ? '' : `<span class="cb-a"><button class="btn sm" data-act="raise" data-id="${esc(m.id)}">Зарплата +10%</button><button class="btn sm ghost danger" data-act="fire" data-id="${esc(m.id)}">Звільнити</button></span>`}</div>`;
+  const cand = c => `<div class="cb-p"><div><b>${esc(c.name)}</b><small>${esc(roleName(c.role, c.fem))}, ${c.seen ? 'рівень ' + c.skill + ' з 5' : 'рівень ' + c.lo + '–' + c.hi + ' (уточніть на співбесіді)'}</small><small>Бажана зарплата — ${money(c.ask)}/міс</small></div><span class="cb-a">${c.seen ? '' : '<button class="btn sm" data-act="meet" data-id="' + esc(c.id) + '">Співбесіда</button>'}<button class="btn sm primary" data-act="offer" data-id="${esc(c.id)}">Обрати зарплату</button></span></div>`;
+  return `${sec('Команда · ' + what,'Команда')}${team.length ? team.map(mem).join('') : info('Поки нікого немає: ви робите все самі.')}
   ${sec('Кандидати')}${cands.length ? cands.map(cand).join('') : info('Зараз немає кандидатів на ці ролі. Список оновлюється раз на чотири тижні.')}
-  <p class="cb-n">Співбесід цього тижня: ${3 - (s.flags.meets || 0)}. Замість частини зарплати можна запропонувати частку компанії.</p>`;
+  <p class="cb-n">Співбесіда відкриває точний рівень. Залишилось співбесід: ${3 - (s.flags.meets || 0)}. Замість частини зарплати можна запропонувати частку компанії.</p>`;
 }
 const tile = (l, v, cls = '') => `<div class="cb-t"><small>${esc(l)}</small><b class="${cls}">${v}</b></div>`;
-const sec = t => `<h3 class="cb-s">${esc(t)}</h3>`;
+const sec = (t, jump) => `<h3 class="cb-s"${jump ? ' data-section="' + jump + '" tabindex="-1"' : ''}>${esc(t)}</h3>`;
 const info = t => `<p class="cb-i">${icon('info', 15)}<span>${t}</span></p>`;
 const out = (id, t) => `<output data-out="${id}">${t}</output>`;
 
+// Дія, пояснення й вартість залишаються на одній кнопці.
+function option(act, title, effect, { key, id, value, note, selected, disabled, to } = {}) {
+  const attrs = Object.entries({ k:key, id, v:value, to }).filter(([,v]) => v != null)
+    .map(([k,v]) => `data-${k}="${esc(v)}"`).join(' ');
+  return `<button type="button" class="cb-choice" data-act="${act}" ${attrs}
+    ${selected == null ? '' : `aria-pressed="${selected}"`} ${disabled ? 'disabled' : ''}>
+    <b>${esc(title)}</b><small>${esc(effect)}</small>${note ? `<em>${esc(note)}</em>` : ''}
+    ${selected ? '<strong>✓ Обрано</strong>' : ''}</button>`;
+}
+const choices = (...cards) => `<div class="cb-options">${cards.join('')}</div>`;
+const linkCard = (key, title, effect) => option('bp',title,effect,{key,note:'Відкрити →'});
+const weekPlans = {
+  make: { title:'Створювати', text:'Більше часу на нові функції й товар.', hours:[25,5,5,5,0,0,10] },
+  reach: { title:'Залучати людей', text:'Більше дописів і часу на продажі.', hours:[10,5,15,10,0,0,10] },
+  rest: { title:'Відновити сили', text:'Більше відпочинку, менше розробки.', hours:[10,5,5,5,0,0,25] },
+};
+export function applyWeekPlan(S, key) {
+  const plan = weekPlans[key];
+  if (!plan || S.s.over) return;
+  HR.forEach(([k],i) => S.setHours(k,plan.hours[i]));
+  S.s.flags.cityHours = S.s.week;
+}
+function priceCards(S) {
+  const k = S.s.target, v = S.s.price[k];
+  if (S.modelOf(k) === 'free') return info('Зараз продукт безкоштовний. Для продажів виберіть платну модель.');
+  const price = (title, amount, effect) => option('cityPrice', title, effect, {
+    value:amount, key:k, note:money(v) + ' → ' + money(amount), disabled:amount === v,
+  });
+  return choices(
+    price('Знизити ціну', Math.max(0,Math.round(v*.9)), 'Легше залучити покупців, але кожен платить менше.'),
+    price('Підняти ціну', Math.max(v+1,Math.round(v*1.1)), 'Більше грошей за продаж, але покупців може стати менше.')
+  );
+}
+function launchCard(S) {
+  if (S.s.product.launched) return '';
+  const cards = [];
+  if (S.s.flags.pilotStart == null) cards.push(option('startPilot','Прийняти замовлення','Замовник оплачує показ продукту до 4 тижнів. Для інших оплат перевірте реєстрацію компанії.',{note:'Безкоштовний старт'}));
+  cards.push(S.canLaunch() ? option('launch','Запустити самостійно','Люди зможуть спробувати готову версію.',{note:'Запустити зараз'}) :
+    linkCard('dev','Створити власну версію','Спершу додайте одне завдання в чергу.'));
+  return sec('Як почнемо?','Запуск') + choices(...cards);
+}
+function featureCard(S,id) {
+  const f = S.feature(id), cost = Math.ceil(f.cost - (S.s.product.progress[id] || 0));
+  return option('queue',f.t,f.t === 'Аналітика продукту' ? 'Показує, скільки людей спробували продукт і скільки повернулися.' : f.desc || 'Команда виконає завдання з черги.',{ id, note:'У роботу · ' + cost + ' ' + plural(cost,'очко','очки','очок') });
+}
+const purposes = {
+  hq: 'Оберіть план на тиждень або змініть години вручну.',
+  app: 'Ціна впливає на кількість покупців і дохід від кожного продажу.',
+  dev: 'Виберіть завдання. Команда працює над чергою згори вниз.',
+  mkt: 'Залучайте людей безкоштовно або виділіть гроші на рекламу.',
+  srv: 'Перевірте, чи вистачить потужності для всіх клієнтів.',
+  sup: 'Швидкі відповіді допомагають утримати клієнтів.',
+  rival: 'Виберіть, чим зацікавити покупців.',
+};
+const hourTips = ['Створення й виправлення','Розмови та опитування','Дописів стане більше','Робота з організаціями','Зустрічі з інвесторами','Додатковий заробіток','Повертає енергію'];
+
 function hq(S) {
   const s = S.s, used = S.totalHours() + (s.mkt.events || 0), over = used > HOURS, pend = s.inbox.filter(m => m.choices && m.chosen == null);
-  const letters = pend.map(m => { const cr = crisisOf(m); return `<div class="cb-l ${cr.tone === 'bad' ? 'cb-bad' : cr.tone === 'good' ? 'cb-good' : ''}"><span class="cb-tag">${cr.tone === 'bad' ? 'Криза' : cr.tone === 'good' ? 'Нагода' : 'Лист'}: ${esc(cr.t)}</span><b>${icon('mail', 15)} ${esc(m.title)}</b><p>${esc(String(m.body || '').slice(0, 220))}</p>${m.choices.map((c, i) => `<button class="btn sm ${i === 0 ? 'primary' : ''}" data-act="choose" data-id="${esc(m.id)}" data-i="${i}">${esc(c)}</button>`).join('')}${m.until != null ? `<small>Вирішіть до кінця тижня ${m.until + 1}.</small>` : ''}</div>`; }).join('');
-  const rows = HR.map(([k, t, ic]) => { const v = s.hours[k] || 0; return `<div class="cb-h"><span>${icon(ic, 15)} ${t}</span><span class="hr-pm"><button class="ib" data-act="hrs" data-k="${k}" data-d="-1" aria-label="${t}: менше" ${v <= 0 ? 'disabled' : ''}>${icon('minus', 16)}</button><output>${v} год</output><button class="ib" data-act="hrs" data-k="${k}" data-d="1" aria-label="${t}: більше" ${v >= 40 ? 'disabled' : ''}>${icon('plus', 16)}</button></span></div>`; }).join('');
+  const letters = pend.map(m => { const cr = crisisOf(m); return `<div class="cb-l ${cr.tone === 'bad' ? 'cb-bad' : cr.tone === 'good' ? 'cb-good' : ''}"><span class="cb-tag">${cr.tone === 'bad' ? 'Криза' : cr.tone === 'good' ? 'Нагода' : 'Лист'}: ${esc(cr.t)}</span><b>${icon('mail', 15)} ${esc(m.title)}</b><p>${esc(String(m.body || ''))}</p>${m.choices.map((c, i) => `<button class="btn sm ${i === 0 ? 'primary' : ''}" data-act="choose" data-id="${esc(m.id)}" data-i="${i}">${esc(c)}</button>`).join('')}${m.until != null ? `<small>Вирішіть до кінця тижня ${m.until + 1}.</small>` : ''}</div>`; }).join('');
+  const rows = HR.map(([k, t, ic], index) => { const v = s.hours[k] || 0; return `<div class="cb-h"><span>${icon(ic, 15)} <span>${t}<small>${hourTips[index]}</small></span></span><span class="hr-pm"><button class="ib" data-act="hrs" data-k="${k}" data-d="-1" aria-label="${t}: менше" ${v <= 0 ? 'disabled' : ''}>${icon('minus', 16)}</button><output>${v} год</output><button class="ib" data-act="hrs" data-k="${k}" data-d="1" aria-label="${t}: більше" ${v >= 40 ? 'disabled' : ''}>${icon('plus', 16)}</button></span></div>`; }).join('');
   const segs = S.segIds.map(k => `<button class="cb-sg ${s.target === k ? 'on' : ''}" data-act="target" data-k="${k}" aria-pressed="${s.target === k}"><b>${esc(S.seg(k).short)}</b><small>${S.seg(k).b2b ? 'організації' : 'люди'}</small></button>`).join('');
   return `<div class="cb-ts">${tile('Години', `${used} з ${HOURS}`, over ? 'bad' : '')}${tile('Сили', Math.round(s.founder.energy) + '%', s.founder.energy < 35 ? 'bad' : 'good')}${tile('Листи', pend.length, pend.length ? 'bad' : '')}</div>
-  ${letters ? sec('Листи, що чекають рішення') + letters : ''}
-  ${sec('Ваш тиждень')}${rows}${over ? info('Годин більше, ніж у тижні: сили падатимуть.') : ''}<button class="btn sm" data-act="autoHours">${icon('bolt', 14)} Підібрати за мене</button>
-  ${S.segIds.length > 1 ? sec('Головні клієнти') + `<div class="cb-sgs">${segs}</div>` : ''}`;
+  ${letters ? sec('Листи, що чекають рішення','Листи') + letters : ''}
+  ${over ? info('План і заходи разом перевищують 50 годин. Зменште навантаження, щоб зберегти сили.') : ''}
+  ${sec('План на цей тиждень','План')}${choices(...Object.entries(weekPlans).map(([key,plan]) => option('cityPlan',plan.title,plan.text,{
+    key, selected:s.flags.cityHours === s.week && HR.every(([k],i) => s.hours[k] === plan.hours[i]),
+    note:plan.hours[0] + ' год на продукт · ' + plan.hours[6] + ' на відпочинок'
+  })))}
+  ${sec('Змінити години вручну','Години')}${rows}<button class="btn sm" data-act="autoHours">${icon('bolt', 14)} Підібрати за мене</button>
+  ${S.segIds.length > 1 ? sec('Для кого працюємо','Клієнти') + info('На цю групу спрямуємо рекламу й зусилля команди.') + `<div class="cb-sgs">${segs}</div>` : ''}`;
 }
 function app(S) {
   const s = S.s, p = s.product, ms = S.I.models.filter(m => m !== 'b2b'), k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
   const free = s.model === 'free' && !G.b2b;
-  return `<div class="cb-ts">${tile('Якість', Math.round(p.quality) + '%')}${tile('Функцій', p.built.length, 'good')}${tile('NPS', S.nps(k), S.nps(k) < 0 ? 'bad' : '')}</div>
-  ${!p.launched ? `<div class="cb-l"><b>${icon('rocket', 15)} Продукт ще не запущено</b><p>${S.canLaunch() ? 'Можна запускатися: клієнти вже зможуть користуватись.' : 'Спершу побудуйте хоча б одну функцію в «Розробці».'}</p><button class="btn sm primary" data-act="launch" ${S.canLaunch() ? '' : 'disabled'}>${icon('rocket', 14)} Запустити продукт</button></div>` : ''}
-  ${sec('Ціна для «' + G.short + '»')}<div class="cb-sl"><input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" ${free ? 'disabled' : ''} aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
+  return `<div class="cb-ts">${tile('Якість', Math.round(p.quality) + '%')}${tile('Функцій', p.built.length, 'good')}${tile('Оцінка клієнтів', S.nps(k), S.nps(k) < 0 ? 'bad' : '')}</div>
+  ${launchCard(S)}
+  ${sec('Ціна для «' + G.short + '»','Ціна')}${priceCards(S)}<div class="cb-sl"><input type="range" min="0" max="${max}" step="1" value="${s.price[k]}" data-in="price" data-k="${k}" ${free ? 'disabled' : ''} aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
   <p class="cb-i">${icon('info', 15)}<span>Привабливість ціни: ${out('pf-' + k, pct(S.priceF(k)))}. Дорожче дає більше з клієнта, але менше клієнтів.</span></p>
-  ${ms.length > 1 && !G.b2b ? sec('Як заробляєте') + `<div class="cb-sgs">${ms.map(m => `<button class="cb-sg ${s.model === m ? 'on' : ''}" data-act="model" data-k="${m}" aria-pressed="${s.model === m}"><b>${esc(S.model(m).t)}</b></button>`).join('')}</div>` : ''}`;
+  ${ms.length > 1 && !G.b2b ? sec('Як заробляєте','Оплата') + `<div class="cb-sgs">${ms.map(m => `<button class="cb-sg ${s.model === m ? 'on' : ''}" data-act="model" data-k="${m}" aria-pressed="${s.model === m}"><b>${esc(S.model(m).t)}</b><small>${esc(S.model(m).desc)}</small></button>`).join('')}</div>` : ''}`;
 }
 function dev(S) {
   const phy = S.s.flags.format === 'physical', p = S.s.product, team = S.s.team.filter(m => !m.leaving && (m.role === 'dev' || m.role === 'design'));
-  const row = (id, where) => { const f = S.feature(id); if (!f) return ''; const pr = Math.min(1, (p.progress[id] || 0) / Math.max(1, f.cost));
-    return `<div class="cb-f"><div><b>${esc(f.t)}</b>${where === 'q' ? `<div class="cb-bar"><i style="width:${Math.round(pr * 100)}%"></i></div><small>${Math.round(pr * 100)}%</small>` : `<small>${esc(f.desc || '')}</small>`}</div>${where === 'q' ? `<span class="cb-a"><button class="ib" data-act="qUp" data-id="${esc(id)}" aria-label="Вище">${icon('up', 15)}</button><button class="ib" data-act="qDown" data-id="${esc(id)}" aria-label="Нижче">${icon('down', 15)}</button>${id === '_custom' ? '' : `<button class="ib" data-act="unqueue" data-id="${esc(id)}" aria-label="Прибрати">${icon('x', 15)}</button>`}</span>` : `<button class="btn sm" data-act="queue" data-id="${esc(id)}">${icon('plus', 13)} У роботу</button>`}</div>`; };
-  const backlog = Object.keys(S.I.features).filter(id => !S.has(id) && !p.queue.includes(id)).slice(0, 4);
+  const row = id => {
+    const f = S.feature(id); if (!f) return '';
+    const pr = Math.round(Math.min(1, (p.progress[id] || 0) / Math.max(1, f.cost)) * 100);
+    return `<div class="cb-f"><div><b>${esc(f.t)}</b><div class="cb-bar"><i style="width:${pr}%"></i></div><small>Готово на ${pr}%</small></div>
+      <span class="cb-a"><button class="ib" data-act="qUp" data-id="${esc(id)}" aria-label="Вище">${icon('up',15)}</button><button class="ib" data-act="qDown" data-id="${esc(id)}" aria-label="Нижче">${icon('down',15)}</button>
+      ${id === '_custom' ? '' : `<button class="ib" data-act="unqueue" data-id="${esc(id)}" aria-label="Прибрати">${icon('x',15)}</button>`}</span></div>`;
+  };
+  const backlog = Object.keys(S.I.features).filter(id => !S.has(id) && !p.queue.includes(id)).sort((a,b) => S.feature(a).cost - S.feature(b).cost);
   return `<div class="cb-ts">${tile('Людей', team.length + 1)}${tile('У черзі', p.queue.length)}${tile('Помилок', Math.round(p.bugs), p.bugs > 40 ? 'bad' : '')}</div>
-  ${sec('Зараз у роботі')}${p.queue.length ? p.queue.map(id => row(id, 'q')).join('') : info(phy ? 'Черга порожня. Додайте покращення товару нижче.' : 'Черга порожня. Додайте функцію нижче.')}
-  ${people(S, ['dev', 'design'], phy ? 'виробництво й дизайн' : 'розробка й дизайн')}
-  ${backlog.length ? sec('Можна додати') + backlog.map(id => row(id, 'b')).join('') : ''}`;
+  ${sec('Зараз у роботі','Черга')}${p.queue.length ? p.queue.map(row).join('') : info(phy ? 'Черга порожня. Додайте покращення товару нижче.' : 'Черга порожня. Додайте функцію нижче.')}
+  ${backlog.length ? sec('Можна додати','Завдання') + choices(...backlog.slice(0,4).map(id => featureCard(S,id))) : ''}
+  ${backlog.length > 4 ? '<button class="btn sm" data-act="pickUpgrade">Усі варіанти покращень →</button>' : ''}
+  ${people(S, ['dev', 'design'], phy ? 'виробництво й дизайн' : 'розробка й дизайн')}`;
 }
 function mkt(S) {
   const m = S.s.mkt, total = (m.ads || 0) + (m.bloggers || 0) * (CHANNELS.bloggers.post || 0);
   const sl = (k, t, min, max, step, v, fmt, ic) => `<div class="cb-sl2"><label>${icon(ic, 15)} ${esc(t)}${out('b-' + k, fmt(v))}</label><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-in="budget" data-k="${k}" aria-label="${esc(t)}"></div>`;
   return `<div class="cb-ts">${tile('Реклама', money(m.ads || 0))}${tile('Блогерів', m.bloggers || 0)}${tile('Клієнт коштує', Number.isFinite(S.cac()) && S.cac() ? money(S.cac()) : '—')}</div>
-  ${sec('Канали')}${sl('ads', CHANNELS.ads.t, 0, 100000, 2000, m.ads || 0, v => money(v) + '/тиж', 'target')}${sl('events', CHANNELS.events.t, 0, 20, 2, m.events || 0, v => v + ' год/тиж', 'users')}${sl('referral', CHANNELS.referral.t, 0, Math.max(100, Math.round(S.s.price[S.s.target] * 1.5 / 10) * 10), 10, m.referral || 0, v => (v ? money(v) : 'вимкнено'), 'gift')}
+  ${sec('Як запросити людей?','Ідеї')}${choices(
+    option('pickBoost','Фестиваль','+350 до потоку цього тижня. Замінить інший бонус тижня.',{key:'crowd',note:'Безкоштовно',selected:S.s.flags.boost?.week === S.s.week && S.s.flags.boost.key === 'crowd'}),
+    option('cityAds','Спробувати рекламу','Показати пропозицію новим людям. Бюджет повторюється щотижня.',{value:2000,note:'2 000 ₴ на тиждень',selected:m.ads === 2000}),
+    option('cityAds','Вимкнути оголошення','Блогери, заходи й винагороди друзям налаштовуються окремо.',{value:0,note:'0 ₴ на оголошення',selected:!m.ads})
+  )}
+  ${sec('Налаштувати точніше','Бюджет')}${sl('ads', CHANNELS.ads.t, 0, 100000, 2000, m.ads || 0, v => money(v) + '/тиж', 'target')}${sl('events', CHANNELS.events.t, 0, 20, 2, m.events || 0, v => v + ' год/тиж', 'users')}${sl('referral', CHANNELS.referral.t, 0, Math.max(100, Math.round(S.s.price[S.s.target] * 1.5 / 10) * 10), 10, m.referral || 0, v => (v ? money(v) : 'вимкнено'), 'gift')}
   <div class="cb-h"><span>${icon('mic', 15)} Блогери, допис ${money(CHANNELS.bloggers.post)}</span><span class="hr-pm"><button class="ib" data-act="blog" data-d="-1" aria-label="Менше">${icon('minus', 16)}</button><output>${m.bloggers || 0}</output><button class="ib" data-act="blog" data-d="1" aria-label="Більше">${icon('plus', 16)}</button></span></div>
-  ${info('Рекламу варто підкріпити продуктом: без запуску гроші йдуть даремно. Витрати цього тижня: ' + money(total) + '.')}
+  ${info('Рекламу варто підкріпити продуктом: без запуску гроші йдуть даремно. Оголошення й блогери за тиждень: ' + money(total) + '.')}
   ${people(S, ['mkt', 'sales'], 'маркетинг і продажі')}`;
 }
 function rival(S) {
   const s = S.s, k = s.target, G = S.seg(k), list = (S.I.competitors || []).map(c => ({ t: c.t, w: c.seg?.[k] || 0, price: c.price })).sort((a, b) => b.w - a.w);
   const press = (s.comp[k] || 0) > 0, ap = S.appeal(k), str = Math.min(1, S.compOf(k));
   return `<div class="cb-ts">${tile('Сила ринку', pct(str), str > .5 ? 'bad' : '')}${tile('Ваша привабливість', pct(ap), ap > .4 ? 'good' : '')}${tile('Тиск зараз', press ? 'є' : 'нема', press ? 'bad' : 'good')}</div>
+  ${sec('Що можна зробити')}${choices(
+    option('bpCut','Знизити ціну на 10%','Покупцям доступніше, але за кожен продаж отримаєте менше.',{note:money(s.price[k]) + ' → ' + money(Math.round(s.price[k]*.9)), disabled:!s.price[k] || S.modelOf(k) === 'free'}),
+    linkCard('dev','Покращити продукт','Додайте щось корисне без зниження ціни.'),
+    linkCard('mkt','Розповісти про себе','Запросіть більше людей на безкоштовний фестиваль.')
+  )}
   ${sec('Хто бореться за «' + G.short + '»')}${list.length ? list.map(c => `<div class="cb-f"><div><b>${esc(c.t)}</b><div class="cb-bar"><i style="width:${Math.round(Math.min(1, c.w) * 100)}%;background:#8a3a3a"></i></div><small>${c.w ? 'сила ' + pct(Math.min(1, c.w)) : 'вас не торкається'}${c.price ? ', ціна ' + money(c.price) : ', безкоштовно'}</small></div></div>`).join('') : info('Прямих конкурентів не видно.')}
-  ${sec('Що можна зробити')}<button class="btn sm" data-act="bpCut" ${s.price[k] > 0 && s.model !== 'free' ? '' : 'disabled'}>${icon('tag', 14)} Знизити ціну на 10%</button>
-  ${info('Знижка приваблює, але лишає менше з клієнта. Надійніша відповідь: кращий продукт (розробка) і чесна реклама.')}`;
+`;
 }
 function sup(S) {
-  const team = S.s.team.filter(m => !m.leaving && m.role === 'support'), u = S.activeUsers(), c = S.caps();
+  const team = S.s.team.filter(m => !m.leaving && m.role === 'support'), u = S.activeUsers();
   return `<div class="cb-ts">${tile('Людей', team.length)}${tile('Клієнтів', num(u))}${tile('Вплив', '+' + Math.round(S.supportBoost() * 100) + '%', 'good')}</div>
-  ${info('Підтримка знижує відтік: люди менше йдуть, коли їм швидко допомагають.')}
-  ${people(S, ['support'], 'підтримка')}${c ? '' : ''}`;
+  ${choices(linkCard('hq','Почути клієнтів','Виділіть години на спілкування й опитування.'),linkCard('dev','Виправити недоліки','Перевірте чергу й додайте корисну функцію.'))}
+  ${people(S, ['support'], 'підтримка')}`;
 }
 function srv(S) {
   const infra = S.hasFlag('infra'), u = S.activeUsers(), lim = infra ? 90000 : 9000, load = Math.min(100, Math.round(u / lim * 100));
   return `<div class="cb-ts">${tile('Клієнтів', num(u))}${tile('Хмара', infra ? 'масштаб' : 'базова', infra ? 'good' : '')}${tile('Навантаж.', load + '%', load > 70 ? 'bad' : '')}</div>
   <div class="cb-bar big"><i style="width:${load}%;${load > 70 ? 'background:#d64545' : ''}"></i></div>
-  ${infra ? info('Масштабування серверів уже зроблено: сервіс витримає наплив.') : info('Коли клієнтів стане багато, базові сервери можуть не впоратись. Функція «Масштабування серверів» у розробці це виправить.')}`;
+  ${infra ? info('Сервери вже посилено. Тепер обслуговувати кожного клієнта дешевше.') : info('Що більше навантаження, то вищий ризик збоїв.')}
+  ${choices(...Object.keys(S.I.features).filter(id => !infra && S.feature(id).infra && !S.s.product.queue.includes(id)).map(id => featureCard(S,id)),linkCard('dev','Відкрити чергу','Перевірте, над чим зараз працює команда.'))}`;
 }
 
-const card = (act, k, on, t, d, extra = '') => `<button type="button" class="cb-pc ${on ? 'on' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${on}"><b>${esc(t)}</b><small>${esc(d)}</small>${extra}</button>`;
+const trafficText = value => value === 1 ? 'звичайний потік' : 'на ' + Math.round((value-1)*100) + '% більше людей';
+const card = (act, key, selected, title, effect, note) => option(act,title,effect,{key,selected,note});
 function shopP(S) {
   const p = phys(S), s = S.s, k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
-  return `<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('Оренда й зміни', money(rentNow(S)))}${tile('Точок', p.points)}</div>
+  return `<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('За тиждень', money(rentNow(S)))}${tile('Точок', p.points)}</div>
+  ${launchCard(S)}
   ${mods(S).length ? mods(S).map(m => info('Зараз діє: ' + esc(m.t) + ', потік ×' + m.traffic + ' до кінця тижня ' + (m.until + 1) + '.')).join('') : ''}
-  ${sec('Де магазин')}<div class="cb-pcs">${Object.entries(LOC).map(([id, l]) => card('phLoc', id, p.loc === id, l.t, l.d, `<em>від ${money(l.min)} на тиждень, потік ×${l.traffic}</em>`)).join('')}</div>
-  ${sec('Години роботи')}<div class="cb-pcs">${Object.entries(OPEN).map(([id, o]) => card('phOpen', id, p.open === id, o.t, o.d, `<em>${o.min ? 'від ' + money(o.min) + ' на тиждень' : 'без доплат'}, потік ×${o.traffic}</em>`)).join('')}</div>
-  ${sec('Ціна для «' + G.short + '»')}<div class="cb-sl"><input type="range" min="0" max="${max}" step="${max > 5000 ? 100 : 10}" value="${s.price[k]}" data-in="price" data-k="${k}" aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
-  ${sec('Масштабування')}${p.points >= 2 ? info('Друга точка працює: потік більший на 60%, але оренда подвоєна.') : `<div class="cb-l"><b>${icon('building', 15)} Друга точка</b><p>Відкрийте точку в іншому районі: потік ще на 60% більший, але оренда подвоїться. Потрібно ${money(secondCost(S))}.</p><button class="btn sm primary" data-act="phSecond" ${s.cash >= secondCost(S) ? '' : 'disabled'}>${icon('plus', 14)} Відкрити за ${money(secondCost(S))}</button></div>`}`;
+  ${sec('Де магазин','Місце')}<div class="cb-pcs">${Object.entries(LOC).map(([id, l]) => card('phLoc', id, p.loc === id, l.t, l.d, `${money(siteCost(S,l,p.points))}/тиж. · ${trafficText(l.traffic)}`)).join('')}</div>
+  ${sec('Години роботи','Години')}<div class="cb-pcs">${Object.entries(OPEN).map(([id, o]) => card('phOpen', id, p.open === id, o.t, o.d, `${o.min ? money(siteCost(S,o,p.points)) + '/тиж.' : 'Без доплат'} · ${trafficText(o.traffic)}`)).join('')}</div>
+  ${sec('Ціна для «' + G.short + '»','Ціна')}${priceCards(S)}<div class="cb-sl"><input type="range" min="0" max="${max}" step="1" value="${s.price[k]}" data-in="price" data-k="${k}" aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
+  ${sec('Ще один магазин','Друга точка')}${p.points >= 2 ? info('Друга точка працює: потік більший на 60%, але оренда подвоєна.') : `<div class="cb-l"><b>${icon('building', 15)} Друга точка</b><p>Відкрийте точку в іншому районі: потік ще на 60% більший, але оренда подвоїться. Потрібно ${money(secondCost(S))}.</p><button class="btn sm primary" data-act="phSecond" ${s.cash >= secondCost(S) ? '' : 'disabled'}>${icon('plus', 14)} Відкрити за ${money(secondCost(S))}</button></div>`}`;
 }
 function storeP(S) {
   const p = phys(S), own = ownStock(S), eng = S.s.stock?.units || 0, st = own ? p.stock : eng, lim = 120, pct2 = Math.min(100, Math.round(st / lim * 100)), last = p.last;
-  if (!own) return `<div class="cb-ts">${tile('Запас', st + ' шт.', st < 15 ? 'bad' : 'good')}${tile('Постачальник', 'у розділі')}${tile('Точок', p.points)}</div>${info('Для пристроїв склад і партії ведуться в розділі «Склад і виробництво».')}`;
+  if (!own) return `<div class="cb-ts">${tile('Запас', st + ' шт.', st < 15 ? 'bad' : 'good')}${tile('Постачальник', 'у розділі')}${tile('Точок', p.points)}</div>${choices(option('go','Замовити виробництво','Оберіть розмір партії та перевірте вартість перед оплатою.',{to:'finance',note:'До фінансів →'}))}`;
   return `<div class="cb-ts">${tile('Запас', st + ' шт.', st < 15 ? 'bad' : 'good')}${tile('У дорозі', p.incoming + ' шт.')}${tile('Втрачено', (last?.lost || 0) + ' шт.', last?.lost ? 'bad' : '')}</div>
-  <div class="cb-bar big" role="meter" aria-valuemin="0" aria-valuemax="${lim}" aria-valuenow="${st}" aria-label="Запас товару"><i style="width:${pct2}%;${st < 15 ? 'background:#d64545' : ''}"></i></div>
+  <div class="cb-bar big" role="meter" aria-valuemin="0" aria-valuemax="${Math.max(lim,st)}" aria-valuenow="${st}" aria-label="Запас товару"><i style="width:${pct2}%;${st < 15 ? 'background:#d64545' : ''}"></i></div>
   ${st < 15 ? `<p class="cb-i cb-warn">${icon('alert', 15)}<span>Товар закінчується: покупці йтимуть без покупки. Замовте партію.</span></p>` : ''}
-  ${sec('Замовити партію')}<div class="cb-ord">${orderSizes(S).map(n => `<button class="btn sm" data-act="phOrder" data-n="${n}" ${S.s.cash >= n * unitCost(S, p.sup) ? '' : 'disabled'}><b>${n} шт.</b><small>${money(n * unitCost(S, p.sup))}</small></button>`).join('')}</div>
+  ${sec('Замовити партію','Партія')}${info('Виберіть партію, щоб купити товар. Гроші спишуться одразу.')}<div class="cb-ord">${orderSizes(S).map((n,i) => `<button class="btn sm" data-act="phOrder" data-n="${n}" ${S.s.cash >= n * unitCost(S, p.sup) ? '' : 'disabled'}><b>${['Мала','Середня','Велика'][i]}</b><span>${n} шт.</span><small>${money(n * unitCost(S, p.sup))}</small></button>`).join('')}</div>
   ${p.incoming ? info('Замовлення в дорозі приїде наступного тижня' + (SUP[p.sup].late > .1 ? ', але цей постачальник інколи затримує.' : '.')) : info('Замовляйте заздалегідь: товар приїжджає лише наступного тижня.')}
-  ${sec('Постачальник')}<div class="cb-pcs">${Object.entries(SUP).map(([id, o]) => card('phSup', id, p.sup === id, o.t, o.d, `<em>${money(unitCost(S, id))} за штуку</em>`)).join('')}</div>`;
+  ${sec('Постачальник','Постачальник')}<div class="cb-pcs">${Object.entries(SUP).map(([id, o]) => card('phSup', id, p.sup === id, o.t, o.d, `${money(unitCost(S, id))} за штуку`)).join('')}</div>`;
 }
 function deliveryP(S) {
   const p = phys(S), team = S.s.team.filter(m => !m.leaving && m.role === 'support');
-  return `<div class="cb-ts">${tile('У дорозі', p.incoming + ' шт.')}${tile('Кур’єрів', team.length)}${tile('Запас', p.stock + ' шт.', p.stock < 15 ? 'bad' : 'good')}</div>${info(p.incoming ? 'Фургон їде зі складу в магазин: подивіться на карту.' : 'Зараз нічого не їде. Замовте партію на складі.')}
+  const own = ownStock(S), incoming = own ? p.incoming : S.s.stock.orders.reduce((sum,o) => sum + o.n,0), stock = own ? p.stock : S.s.stock.units;
+  return `<div class="cb-ts">${tile('У дорозі', incoming + ' шт.')}${tile('Кур’єрів', team.length)}${tile('Запас', stock + ' шт.', stock < 15 ? 'bad' : 'good')}</div>
+  ${choices(linkCard('srv',incoming ? 'Перевірити запас' : 'Поповнити склад','Подивіться, скільки товару є, і виберіть партію.'), linkCard('app','Перейти в магазин','Довший робочий день може залучити більше покупців.'))}
   ${people(S, ['support'], 'доставка й підтримка')}`;
 }
 const BODY = { hq, app, dev, srv, mkt, sup, rival };
@@ -129,19 +210,21 @@ const BODY_P = { ...BODY, app: shopP, srv: storeP, sup: deliveryP };
 
 function builtPanel(S, id) { // споруда, яку збудував гравець
   const x = builds(S).items.find(y => y.id === id); if (!x) return '';
-  const T = BUILD[x.t], up = x.lvl < MAX_LVL ? upCost(S, x) : 0, back = Math.round((x.paid || buildCost(S, x.t)) * REFUND), keep = Math.round(buildCost(S, x.t) * .04 * x.lvl);
+  const T = BUILD[x.t], up = x.lvl < MAX_LVL ? upCost(S, x) : 0, back = Math.round((x.paid || buildCost(S, x.t)) * REFUND), keep = Math.round(buildCost(S, x.t) * UPKEEP * x.lvl);
   return `<aside class="lv-side cb" aria-label="${esc(T.t)}" style="--bc:#e8b86b"><header class="cb-h0"><h2>${esc(T.t)}</h2><p>${esc(T.d)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
     <div class="cb-b"><div class="cb-ts">${tile('Рівень', x.lvl + ' з ' + MAX_LVL)}${tile('Утримання', money(keep) + '/тиж.')}${tile('Потік міста', '×' + (Math.round(trafficBoost(S) * 100) / 100), trafficBoost(S) > 1 ? 'good' : '')}</div>
     ${info(buildInfo(S, x) + '.')}
-    ${x.lvl < MAX_LVL ? `<button class="btn sm" data-act="bUp" data-id="${x.id}" ${S.s.cash >= up ? '' : 'disabled'}>Покращити за ${money(up)}</button>` : info('Це найвищий рівень.')}
-    <button class="btn sm" data-act="bDel" data-id="${x.id}">Знести і повернути ${money(back)}</button>
+    ${x.lvl < MAX_LVL ? choices(option('bUp','Підняти до рівня ' + (x.lvl+1),(x.t === 'store' ? 'Захист від затримок уже діє. Додаткової переваги немає' : buildInfo(S,{...x,lvl:x.lvl+1})) + '. Утримання — ' + money(Math.round(buildCost(S,x.t)*UPKEEP*(x.lvl+1))) + '/тиж.',{id:x.id,note:money(up) + (S.s.cash < up ? ' · бракує коштів' : ' зараз'),disabled:S.s.cash < up})) : info(x.t === 'store' ? 'Склад уже захищає від затримок.' : 'Це найвищий рівень.')}
+    ${choices(option('bDel','Знести будівлю','Ви втратите її переваги. Ділянка стане вільною.',{id:x.id,note:'Повернеться ' + money(back)}))}
     <p class="cb-i">${icon('info', 15)}<span>Усі споруди разом: утримання ${money(upkeepNow(S))} на тиждень.</span></p></div></aside>`;
 }
 export function buildingPanel(S, key) {
   if (String(key).startsWith('b:')) return builtPanel(S, +String(key).slice(2));
   const phy = S.s.flags.format === 'physical', b = BP[key] && { ...BP[key], ...(phy ? PHP[key] : {}) }; if (!b) return '';
+  const body = (phy ? BODY_P : BODY)[key](S);
+  const hint = phy && PHP[key] && ['app','srv','sup'].includes(key) ? b.d : purposes[key];
   return `<aside class="lv-side cb" aria-label="${esc(b.n)}" style="--bc:${b.c}">
-    <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(b.d)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
-    <div class="cb-b">${(phy ? BODY_P : BODY)[key](S)}</div>
-    <button class="btn sm" data-act="go" data-to="${b.go}">${esc(b.goT)}</button></aside>`;
+    <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(hint)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
+    <div class="cb-b">${body}</div>
+    <button class="btn sm" data-act="${b.go === 'dash' ? 'bpClose' : 'go'}" data-to="${b.go}">${esc(b.goT)}</button></aside>`;
 }

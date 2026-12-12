@@ -16,6 +16,7 @@ import { finaleData, finaleHead, finaleHtml, finaleImage } from './finale.js';
 import { deckFile } from './deck.js';
 import { liveState, paintLive, forecast, TICKS, pendingLetters, cityStory } from './live.js';
 import { newlyDone } from './missions.js';
+import { applyWeekPlan } from './bpanel.js';
 import { cityCelebrate } from './city.js';
 import { physicalWeek, setLoc, setOpen, setSup, order, openSecond, buildAt, upgradeBuild, demolishBuild, bestTile } from './physical.js';
 import { exViews, exActs, installEx, goalNow, STAGE_T, exOf, exDone, exStars, stars } from './ex-core.js';
@@ -39,8 +40,18 @@ import './ex10.js';
 
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
-const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); document.querySelector('.lv-pop')?.scrollIntoView({ block:'nearest' }); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
+const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
   openStory, replyNow, pickUpgrade,
+  cityPlan: (_,el) => { applyWeekPlan(S,el.dataset.k); render(); },
+  cityAds: (_,el) => {
+    S.setBudget('ads',Number(el.dataset.v)); render();
+    toast(S.s.mkt.ads ? 'Оголошення — ' + money(S.s.mkt.ads) + ' щотижня' : 'Оголошення вимкнено','good');
+  },
+  cityPrice: (_,el) => {
+    const k = el.dataset.k;
+    if (S.s.target !== k || S.modelOf(k) === 'free') return;
+    S.setPrice(k,Number(el.dataset.v)); render(); toast('Нова ціна — ' + money(S.s.price[k]),'good');
+  },
   quickForm: () => {
     if (!S.s.over && S.s.company.form === 'none' && S.register('fop')) {
       render(); toast('Оплату підключено. Завершіть тиждень, щоб побачити результат.', 'good');
@@ -292,8 +303,38 @@ function render() {
     console.error('Розділ ' + ui.view, e);
     body = failCard('Цей розділ не вдалося показати', 'Збереження містить дані, яких гра не розуміє. Інші розділи працюють. Збережіть гру у файл і напишіть викладачеві.', `<div class="row gap wrap"><button class="btn" data-act="go" data-to="dash">На головну</button><button class="btn" data-act="saveFile">${icon('save', 16)} Зберегти у файл</button></div>`);
   }
+  const previous = document.querySelector('.lv-pop .cb-b');
+  const panelKey = previous?.closest('.cb')?.getAttribute('aria-label');
+  const panelScroll = previous?.scrollTop || 0;
   setHtml($('#main'), `${ui.view === 'dash' ? '' : `<header class="pg-h"><h1>${icon(V.icon, 24)} ${V.t}</h1>${S.s.over ? `<span class="chip bad">Гру завершено</span>` : ''}</header>${hint}`}${body}`);
   lvPaint();
+  const panel = document.querySelector('.lv-pop .cb-b');
+  if (panel) {
+    const box = panel.closest('.lv-pop');
+    const top = document.querySelector('.top')?.offsetHeight || 0;
+    box.style.setProperty('--city-top', top + 30 + 'px');
+    const sections = [...panel.querySelectorAll('[data-section]')];
+    if (sections.length > 1 && !box.querySelector('.cb-jumps')) {
+      const nav = document.createElement('div');
+      nav.className = 'cb-jumps';
+      for (const section of sections) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = section.dataset.section;
+        button.addEventListener('click', () => {
+          panel.scrollTop += section.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
+          section.focus({preventScroll:true});
+        });
+        nav.append(button);
+      }
+      panel.before(nav);
+    }
+    if (panelKey === panel.closest('.cb').getAttribute('aria-label')) panel.scrollTop = panelScroll;
+    else {
+      box.scrollIntoView({block:'nearest'});
+      panel.closest('.cb').querySelector('.cb-x')?.focus({preventScroll:true});
+    }
+  }
   if (fk && (!document.activeElement || document.activeElement === document.body)) [...document.querySelectorAll('[data-act], [data-in]')].find(el => focusKey(el) === fk && !el.disabled)?.focus({ preventScroll: true });
   save();
 }
@@ -314,7 +355,10 @@ async function endWeek() {
 // сам перехід на наступний тиждень: години, резервна копія, розрахунок, цілі, збереження (без вікон)
 function weekCore() {
   const s = S.s;
-  for (const [k, v] of Object.entries(suggestHours(S, stageInfo(S).cur))) S.setHours(k, v); // години розподіляються самі під поточний етап
+  // Поважаємо вибір у штабі до кінця поточного тижня.
+  if (s.flags.cityHours !== s.week) {
+    for (const [k, v] of Object.entries(suggestHours(S, stageInfo(S).cur))) S.setHours(k, v);
+  }
   try { const cur = localStorage.getItem(KEY); if (cur && !stale) localStorage.setItem(BAK_KEY, cur); } catch { /* немає місця: резервна копія не обов'язкова */ } // копія на початок тижня: її можна відновити, якщо щось зламається
   const rep = S.endWeek(s.flags.format === 'physical' ? physicalWeek : undefined);
   const gs = goalNow(S);
@@ -710,6 +754,7 @@ document.addEventListener('click', e => {
   if (k === 'stopSim') { ui.more = false; topbar(); return stopSim(); }
   if (k === 'more') { ui.more = !ui.more; topbar(); return; }
   if (k === 'simple') { S.s.flags.simple = !isSimple(S); ui.more = false; render(); toast(isSimple(S) ? 'Простий режим: складні розрахунки й необов\'язкові розділи сховано' : 'Повний режим: відкрито всі розрахунки й розділи', 'good'); return; }
+  if (a.closest('.cb') && (k === 'hrs' || k === 'autoHours')) S.s.flags.cityHours = S.s.week;
   if (k === 'autoHours') return C.suggestHours();
   if (k === 'tab') {
     const tb = TABS.find(x => x[0] === a.dataset.k), info = stageInfo(S), last = ui.tabLast?.[tb[0]];

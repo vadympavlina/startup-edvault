@@ -30,8 +30,8 @@ export const phys = S => (S.s.phys ||= initPhys(S));
 export const ownStock = S => S.I.kind !== 'hardware';
 export const noticed = S => avgRev(S) >= 6000; // дрібні неприємності чіпляються лише до крамниці, яка вже щось значить
 const avgRev = S => { const h = S.s.history.slice(-4); return h.length ? h.reduce((a, x) => a + x.rev, 0) / h.length : 0; };
-const cost = (S, o, pts) => Math.round(Math.max(o.min, o.pct * avgRev(S)) * pts);
-export const rentNow = S => { const p = phys(S); return cost(S, LOC[p.loc], p.points) + cost(S, OPEN[p.open], p.points) + upkeepNow(S); };
+export const siteCost = (S, o, pts) => Math.round(Math.max(o.min, o.pct * avgRev(S)) * pts);
+export const rentNow = S => { const p = phys(S); return siteCost(S, LOC[p.loc], p.points) + siteCost(S, OPEN[p.open], p.points) + upkeepNow(S); };
 // тимчасові умови (ремонт дороги, свято): { traffic: множник, until: тиждень, t: назва }
 export const mods = S => (phys(S).mods || []).filter(m => m.until >= S.s.week);
 export const addMod = (S, m) => { const p = phys(S); p.mods = [...mods(S), m]; };
