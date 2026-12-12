@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { money, num, pct, HOURS, plural } from './sim.js';
 import { CHANNELS, roleName } from './data.js';
 import { crisisOf } from './crises.js';
-import { LOC, OPEN, SUP, phys, rentNow, siteCost, UPKEEP, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
+import { LOC, OPEN, SUP, phys, rentNow, siteCost, UPKEEP, workCut, FIRST_STOCK, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -130,6 +130,8 @@ function dev(S) {
       ${id === '_custom' ? '' : `<button class="ib" data-act="unqueue" data-id="${esc(id)}" aria-label="Прибрати">${icon('x',15)}</button>`}</span></div>`;
   };
   const backlog = Object.keys(S.I.features).filter(id => !S.has(id) && !p.queue.includes(id)).sort((a,b) => S.feature(a).cost - S.feature(b).cost);
+  const best = upgradeAdvice(S,backlog);
+  if (best && backlog.indexOf(best.id) >= 4) backlog.unshift(...backlog.splice(backlog.indexOf(best.id),1));
   return `<div class="cb-ts">${tile('Людей', team.length + 1)}${tile('У черзі', p.queue.length)}${tile('Помилок', Math.round(p.bugs), p.bugs > 40 ? 'bad' : '')}</div>
   ${sec('Зараз у роботі','Черга')}${p.queue.length ? p.queue.map(row).join('') : info(phy ? 'Черга порожня. Додайте покращення товару нижче.' : 'Черга порожня. Додайте функцію нижче.')}
   ${backlog.length ? sec('Можна додати','Завдання') + choices(...backlog.slice(0,4).map(id => featureCard(S,id))) : ''}
@@ -227,4 +229,165 @@ export function buildingPanel(S, key) {
     <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(hint)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
     <div class="cb-b">${body}</div>
     <button class="btn sm" data-act="${b.go === 'dash' ? 'bpClose' : 'go'}" data-to="${b.go}">${esc(b.goT)}</button></aside>`;
+}
+
+// Одна порада для поточного стану. Не змінює план, ціну чи гроші сама.
+export function upgradeAdvice(S, ids) {
+  if (!ids.length) return null;
+  const p = S.s.product, find = flag => ids.find(id => S.feature(id)[flag]);
+  const core = find('core'), pay = find('pay'), infra = find('infra');
+  const required = ids.find(id => S.missingReq().includes(id));
+  if (!p.launched && !p.built.length && core) return { id:core, why:'Почніть з основної функції, щоб запустити продукт.' };
+  if (pay && !S.hasFlag('pay') && S.modelOf(S.s.target) !== 'free') return { id:pay, why:'Без цієї функції клієнти не зможуть платити.' };
+  if (required) return { id:required, why:'Цього бракує групі клієнтів, яку ви обрали.' };
+  if (infra && S.activeUsers() > 6300 && !S.hasFlag('infra')) return { id:infra, why:'Серверам уже важко. Більша потужність зменшить ризик збоїв.' };
+  const left = id => S.feature(id).cost - (p.progress[id] || 0);
+  const id = ids.reduce((a,b) => left(a) <= left(b) ? a : b);
+  return { id, why:'Це одне з найшвидших покращень серед доступних.' };
+}
+
+export function buildingAdvice(S, key) {
+  const s = S.s, p = s.product, shop = s.flags.format === 'physical';
+  const last = s.history.at(-1), loss = last && last.cost > last.rev;
+  const low = s.cash < 4000 || S.runwayWeeks() < 8 || loss;
+  const inventory = shop && ownStock(S);
+  const stock = inventory ? s.phys?.stock ?? FIRST_STOCK : s.stock.units;
+  const incoming = inventory ? s.phys?.incoming || 0 : s.stock.orders.reduce((n,o) => n + o.n,0);
+  const need = inventory ? Math.max(15, s.phys?.last?.sold || 0) : S.seg().units || 1;
+  const scarce = (inventory || S.I.kind === 'hardware') && stock < need;
+  const pick = (act, why, attrs = {}, title) => ({ act, why, attrs, title });
+  const keep = (why,title = 'Залишити як є') => pick('bpClose',why,{},title);
+  const visit = (k,title,why) => pick('bp',why,{ k },title);
+  const tired = s.founder.energy < 40;
+  if (s.over) return keep('Гру завершено. Результати вже можна переглянути.');
+  if (key.startsWith('b:')) {
+    const x = builds(S).items.find(item => item.id === Number(key.slice(2)));
+    if (!x || x.lvl >= MAX_LVL) return keep('Будівля вже на найвищому рівні. Збережіть її переваги.');
+    if (x.t === 'store') return keep('Склад уже захищає від затримок. Далі платити за це не потрібно.');
+    if (low || s.cash < upCost(S,x) * 2) return keep('Збережіть запас грошей. Вищий рівень збільшить щотижневі витрати.');
+    if (x.t === 'work' && workCut(S) >= .3) return keep('Цехи вже знижують вартість товару на максимальні 30%.');
+    if (x.t !== 'work' && trafficBoost(S) >= 1.35) return keep('Споруди вже дають найбільший можливий приріст відвідувачів.');
+    return pick('bUp',x.t === 'work' ? 'Вищий рівень здешевить закупівлю товару.' : 'Є запас грошей, а ця будівля може привести ще більше людей.');
+  }
+  if (key === 'hq') {
+    if (s.inbox.some(m => m.choices && m.chosen == null && m.until === s.week))
+      return pick('replyNow','Час зупинився. Прочитайте лист і самі оберіть відповідь.',{},'Прочитати лист');
+    if (s.mkt.events > 0 && S.totalHours() + s.mkt.events > HOURS) return visit('mkt','Перевірити заходи','Через заходи тиждень перевантажений. Зменште години заходів, щоб зберегти сили.');
+    if (tired) return pick('cityPlan','Залишилось ' + Math.round(s.founder.energy) + '% енергії. Довший відпочинок поверне сили.',{k:'rest'});
+    if (!p.launched || p.queue.length) return pick('cityPlan',p.queue.length ? 'У черзі є завдання. Більше годин на продукт допоможе виконати їх швидше.' : 'Спочатку підготуйте продукт, щоб було що продавати.',{k:'make'});
+    return pick('cityPlan','Продукт працює. Додатковий час на дописи й продажі допоможе знайти клієнтів.',{k:'reach'});
+  }
+  if (key === 'app') {
+    if (!p.launched) return s.flags.pilotStart == null ? pick('startPilot','Перший замовник допоможе запустити продукт без витрат.') :
+      S.canLaunch() ? pick('launch','Перша версія готова до показу.') : visit('dev','Підготувати продукт','Для запуску потрібна перша функція.');
+    if (shop && scarce && !incoming) return visit('srv','Перевірити склад','Запас малий. Спершу перевірте, чи вистачить товару.');
+    if (shop && low && s.phys.loc !== 'home') return pick('phLoc','У спальному районі найменша оренда. Це допоможе зберегти гроші.',{k:'home'});
+    if (S.modelOf(s.target) !== 'free') {
+      if (!S.hasFlag('pay')) return visit('dev','Перевірити оплату','Щоб продавати, потрібно підготувати функцію оплати.');
+      if (s.company.form === 'none') return pick('go','Спершу виберіть форму компанії. Інакше оплата від клієнтів не надійде.',{to:'finance'},'Відкрити фінанси');
+      const price = s.price[s.target];
+      if (!price) return pick('cityPrice','Зараз ціна нульова. Виберіть додатну ціну для продажів.',{v:1});
+      if (S.priceF() < .35 && Math.round(price*.9) < price) return pick('cityPrice','Ціна зависока для цієї групи. Невелика знижка може зацікавити більше людей.',{v:Math.round(price*.9)});
+    }
+    if (shop) return pick('phOpen','Звичайний графік не потребує доплат за довгі зміни.',{k:'std'});
+    return keep(S.modelOf(s.target) === 'free' ? 'Доступ безкоштовний. Перевірте дохід від реклами наприкінці тижня.' : 'Поки залиште ціну й перевірте продажі в підсумку тижня.');
+  }
+  if (key === 'dev') {
+    if (p.queue.length) return visit('hq','Обрати план роботи','Завдання вже в черзі. ' + (tired ? 'Спершу відновіть сили.' : 'Виділіть час на продукт.'));
+    if (!p.launched && S.canLaunch()) return visit('app','Перейти до запуску','Перша версія вже готова. Її можна показати людям.');
+    const advice = upgradeAdvice(S,Object.keys(S.I.features).filter(id => !S.has(id)));
+    return advice ? pick('queue',advice.why,{id:advice.id}) : keep('Усі покращення готові. Перевірте результат у кінці тижня.');
+  }
+  if (key === 'mkt') {
+    if (s.mkt.events > 0 && S.totalHours() + s.mkt.events > HOURS) return pick('cityEventsOff','Заходи перевантажують команду. Звільніть ' + s.mkt.events + ' год і заощадьте 1 800 ₴ на тиждень.',{},'Вимкнути заходи');
+    if (s.mkt.ads > 0 && (low || !p.launched || scarce)) return pick('cityAds','Оголошення коштують ' + money(s.mkt.ads) + ' щотижня. Зараз краще заощадити.',{v:0});
+    if (!p.launched) return visit('app','Підготувати запуск','Спершу дайте людям можливість купити продукт.');
+    if (shop && scarce) return visit('srv','Перевірити склад','Спершу переконайтеся, що товару вистачить новим покупцям.');
+    if (s.flags.boost?.week === s.week && s.flags.boost.key !== 'crowd' && (tired || p.queue.length)) return keep('Ви вже обрали бонус на цей тиждень. Фестиваль замінить його.','Зберегти свій бонус');
+    return pick('pickBoost','Фестиваль приведе людей без витрат на оголошення.',{k:'crowd'});
+  }
+  if (key === 'srv' && shop) {
+    if (incoming) return keep('Уже їде ' + incoming + ' шт. Дочекайтеся поставки, щоб не замовити зайвого.','Дочекатися поставки');
+    if (!scarce) return keep('Запас є. Подивіться, скільки продасте цього тижня, перед новою закупівлею.','Поки не замовляти');
+    if (!inventory) return pick('go','Для пристроїв потрібна виробнича партія. Перевірте ціну перед замовленням.',{to:'finance'});
+    const n = orderSizes(S)[0], cost = n * unitCost(S,phys(S).sup);
+    if (s.cash < cost) return keep('На найменшу партію бракує ' + money(cost - s.cash) + '. Збережіть кошти.');
+    return pick('phOrder','Залишилося ' + stock + ' шт. Мала партія коштує найменше — ' + money(cost) + '.',{n});
+  }
+  if (key === 'srv') {
+    const id = Object.keys(S.I.features).find(id => S.feature(id).infra && !p.queue.includes(id));
+    if (S.activeUsers() > 6300 && !S.hasFlag('infra') && id) return pick('queue','Навантаження вище 70%. Посилення серверів зменшить ризик збоїв.',{id});
+    return visit('dev','Переглянути чергу',S.hasFlag('infra') ? 'Сервери вже посилено. Можна зайнятися іншими функціями.' : 'Перевірте, які завдання вже виконує команда.');
+  }
+  if (key === 'sup' && shop) return scarce || incoming ?
+    visit('srv','Перевірити запас',incoming ? 'Товар уже їде. Звірте запас перед новою покупкою.' : 'Товару мало. Спершу перевірте вартість поповнення.') :
+    visit('app','Перейти в магазин','Товар є. Перевірте графік магазину й ціну.');
+  if (key === 'sup') {
+    if (p.bugs > 15) return visit('dev','Перевірити продукт','Накопичилися помилки. Перевірте, над чим працює команда.');
+    if (!low && S.activeUsers() > 30 && !s.team.some(m => m.role === 'support' && !m.leaving) && (s.flags.meets || 0) < 3) {
+      const candidate = s.candidates.find(c => c.role === 'support' && !c.seen);
+      if (candidate) return pick('meet','Клієнтів уже понад 30. Дізнайтеся рівень кандидата без зобов’язання наймати.',{id:candidate.id});
+    }
+    return visit('hq','Почути клієнтів','Розмови допоможуть зрозуміти, якої підтримки бракує.');
+  }
+  if (key === 'rival') {
+    const price = s.price[s.target];
+    if (p.launched && !low && S.modelOf(s.target) !== 'free' && S.priceF() < .3 && Math.round(price*.9) < price)
+      return pick('bpCut','Покупцям дорого. Знижка може допомогти, але кожен продаж принесе менше.');
+    return !p.launched || S.appeal(s.target) < .4 ? visit('dev','Покращити продукт','Корисна функція допоможе виділитися без знижки.') :
+      visit('mkt','Розповісти про себе','Продукт уже привабливий. Спробуйте запросити нових людей.');
+  }
+}
+
+// Порада веде до картки, але не натискає її за гравця.
+export function showAdvice(S, key, panel) {
+  const advice = buildingAdvice(S,key);
+  if (!advice) return;
+  const header = panel.closest('.cb').querySelector('.cb-h0');
+  const { act, attrs, title, why } = advice;
+  const signature = JSON.stringify(advice);
+  if (panel.dataset.advice === signature) return;
+  panel.dataset.advice = signature;
+  header.querySelector('.cb-guide')?.remove();
+  panel.querySelector('[data-suggestion]')?.remove();
+  const old = panel.querySelector('.recommended');
+  if (old) {
+    old.classList.remove('recommended');
+    old.removeAttribute('aria-describedby');
+    old.querySelector('.rec-tag')?.remove();
+  }
+  let target = [...panel.querySelectorAll('button[data-act]:enabled')].find(button =>
+    button.dataset.act === act && Object.entries(attrs).every(([name,v]) => button.dataset[name] === String(v)));
+  if (!target && title) {
+    target = document.createElement('button');
+    target.type = 'button';
+    target.className = 'cb-choice';
+    Object.assign(target.dataset,{ act, suggestion:'1', ...attrs });
+    const name = document.createElement('b');
+    name.textContent = title;
+    target.append(name);
+    panel.prepend(target);
+  }
+  if (!target) return;
+  const label = act === 'phOrder' ? 'Замовити ' + attrs.n + ' шт.' : target.querySelector('b')?.textContent || target.textContent.trim();
+  const badge = document.createElement('span');
+  badge.className = 'rec-tag';
+  badge.textContent = '★ Раджу';
+  target.prepend(badge);
+  target.classList.add('recommended');
+  target.setAttribute('aria-describedby','building-why');
+  const jump = document.createElement('button');
+  jump.type = 'button';
+  jump.className = 'cb-guide';
+  const heading = document.createElement('b');
+  heading.textContent = '★ ' + label + ' ↓';
+  const reason = document.createElement('span');
+  reason.id = 'building-why';
+  reason.textContent = why;
+  jump.append(heading,reason);
+  jump.addEventListener('click', () => {
+    panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 10;
+    target.focus({preventScroll:true});
+  });
+  header.append(jump);
 }

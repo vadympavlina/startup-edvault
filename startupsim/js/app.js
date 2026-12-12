@@ -13,10 +13,10 @@ import { peopleViews, peopleActs, peopleIns } from './v-people.js';
 import { STAGES, stageInfo, viewStage, isOpen, unlock, syncStage, ADVANCED_VIEWS, isSimple, suggestHours, simOn } from './stages.js';
 import { stageBar } from './v-stages.js';
 import { finaleData, finaleHead, finaleHtml, finaleImage } from './finale.js';
-import { deckFile } from './deck.js';
+import { deckFile, deckArchive } from './deck.js';
 import { liveState, paintLive, forecast, TICKS, pendingLetters, cityStory } from './live.js';
 import { newlyDone } from './missions.js';
-import { applyWeekPlan } from './bpanel.js';
+import { applyWeekPlan, showAdvice, upgradeAdvice } from './bpanel.js';
 import { cityCelebrate } from './city.js';
 import { physicalWeek, setLoc, setOpen, setSup, order, openSecond, buildAt, upgradeBuild, demolishBuild, bestTile } from './physical.js';
 import { exViews, exActs, installEx, goalNow, STAGE_T, exOf, exDone, exStars, stars } from './ex-core.js';
@@ -43,6 +43,7 @@ const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...
 const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
   openStory, replyNow, pickUpgrade,
   cityPlan: (_,el) => { applyWeekPlan(S,el.dataset.k); render(); },
+  cityEventsOff: () => { S.setBudget('events',0); render(); toast('Заходи вимкнено','good'); },
   cityAds: (_,el) => {
     S.setBudget('ads',Number(el.dataset.v)); render();
     toast(S.s.mkt.ads ? 'Оголошення — ' + money(S.s.mkt.ads) + ' щотижня' : 'Оголошення вимкнено','good');
@@ -247,7 +248,7 @@ function morePop() {
   return `<div class="more-pop" role="menu"><div class="founder"><span class="av">${esc(s.founder.name.split(' ').map(x => x[0]).join('').slice(0, 2))}</span><div><b>${esc(s.founder.name)}</b><small>${BACKGROUNDS[s.founder.bg].t} · ${pct(S.stake(), 0)} компанії</small></div></div>
     <button role="menuitem" data-act="openFile">${icon('open', 16)} Відкрити гру з файлу</button>
     <button role="menuitem" data-act="go" data-to="report">${icon('award', 16)} Підсумковий звіт</button>
-    ${deckReady() ? `<button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію</button>` : ''}
+    ${deckReady() ? `<button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію (.zip)</button>` : ''}
     ${!simOn(S) && stageInfo(S).allDone ? `<button role="menuitem" data-act="startSim">${icon('rocket', 16)} Запустити симуляцію</button>` : ''}
     ${simOn(S) && !s.over ? `<button role="menuitem" data-act="stopSim">${icon('flag', 16)} Завершити симуляцію</button>` : ''}
     <button role="menuitem" data-act="go" data-to="help">${icon('book', 16)} Довідник і словник</button>
@@ -310,6 +311,7 @@ function render() {
   lvPaint();
   const panel = document.querySelector('.lv-pop .cb-b');
   if (panel) {
+    showAdvice(S, LV().panel, panel);
     const box = panel.closest('.lv-pop');
     const top = document.querySelector('.top')?.offsetHeight || 0;
     box.style.setProperty('--city-top', top + 30 + 'px');
@@ -456,12 +458,14 @@ function pickUpgrade() {
   const available = Object.keys(S.I.features).filter(id => !S.has(id) && !p.queue.includes(id))
     .sort((a,b) => cost(a) - cost(b));
   if (!available.length) return;
+  const best = upgradeAdvice(S,available);
+  available.unshift(...available.splice(available.indexOf(best.id),1));
   const options = available.map((id,i) => {
     const f = S.feature(id);
-    return `<button type="button" data-upgrade="${i}"><b>${esc(f.t)}</b><span>${esc(f.desc || '')}</span><small>${cost(id)} ${plural(cost(id), "очко", "очки", "очок")} роботи</small></button>`;
+    return `<button type="button" data-upgrade="${i}" ${i === 0 ? 'class="recommended"' : ''}>${i === 0 ? adviceBadge(best.why) : ''}<b>${esc(f.t)}</b><span>${esc(f.desc || '')}</span><small>${cost(id)} ${plural(cost(id), "очко", "очки", "очок")} роботи</small></button>`;
   });
   const dialog = modal({ title:'Що покращимо?', cls:'city-dialog', html:
-    `<p>Натисніть на картку, щоб додати завдання в чергу. Спочатку показано найшвидші.</p>
+    `<p>Натисніть на картку, щоб додати завдання в чергу. Зіркою позначено пораду для вашого бізнесу.</p>
     ${S.s.flags.classic ? '' : '<p class="story-intro">🛠️ Місто додає 10 очок роботи щотижня, поки є завдання.</p>'}
     <div class="city-options">${options.slice(0,4).join('')}</div>
     ${options.length > 4 ? `<details class="city-report"><summary>Усі інші варіанти (${options.length-4})</summary><div class="city-options">${options.slice(4).join('')}</div></details>` : ''}` });
@@ -476,14 +480,26 @@ function pickUpgrade() {
   });
 }
 
+function adviceBadge(why) {
+  return '<span class="rec-tag">★ Раджу</span><small class="rec-why">' + esc(why) + '</small>';
+}
 function openStory() {
   const story = cityStory(S), week = S.s.week;
   if (!story) return;
   const { symbol, title, body, options, picked } = story;
+  const s = S.s, tired = s.founder.energy < 45, busy = s.product.queue.length > 0;
+  const reasons = {
+    rest: tired ? 'Енергії мало. Поверніть сили команді.' : 'Запас енергії допоможе в наступні тижні.',
+    work: busy ? 'Завдання вже в черзі. Команда виконає їх швидше.' : 'Виберіть завдання цього тижня, щоб використати бонус.',
+    quality: 'Краща якість допоможе зацікавити покупців.',
+    crowd: s.product.launched ? 'Більше людей побачать ваш продукт.' : 'До запуску можна зібрати чергу охочих.',
+  };
+  const priority = [tired && 'rest', busy && 'work', s.product.quality < 65 && 'quality', 'crowd', 'quality', 'rest', 'work'];
+  const recommended = priority.find(key => options.some(o => o.key === key));
   const intro = `<div class="story-intro"><span aria-hidden="true">${symbol}</span><p>${esc(body)}</p></div>`;
   const receipt = reward => `<div class="story-result" role="status"><b>✓ ${esc(reward.label)}</b><p>${esc(reward.effect)}</p></div><button class="btn primary" data-md-close>До міста</button>`;
   const html = intro + (picked ? receipt(picked) : `<p>Виберіть один подарунок. Обидва безкоштовні.</p><div class="city-options">${options.map((o,i) =>
-    `<button type="button" data-reward="${i}"><b>${esc(o.label)}</b><span>${esc(o.effect)}</span></button>`).join('')}</div><button class="btn ghost" data-md-close>Вирішу пізніше</button>`);
+    `<button type="button" data-reward="${i}" ${o.key === recommended ? 'class="recommended"' : ''}>${o.key === recommended ? adviceBadge(reasons[o.key]) : ''}<b>${esc(o.label)}</b><span>${esc(o.effect)}</span></button>`).join('')}</div><button class="btn ghost" data-md-close>Вирішу пізніше</button>`);
   const dialog = modal({ title, cls:'city-dialog', html });
   dialog.el.addEventListener('click', e => {
     const button = e.target.closest('[data-reward]');
@@ -543,12 +559,12 @@ function weekModal(rep) {
 }
 // презентація «Мій шлях» з'являється, коли пройдено всі десять етапів (або гру завершено)
 function deckReady() { return !!S.s.over || stageInfo(S).allDone; }
-async function downloadDeck(btn) {
+async function downloadDeck(btn, archive = false) {
   if (!deckReady()) { toast('Презентація буде доступна, коли ви пройдете всі десять етапів.', 'bad'); return; }
   if (btn) btn.disabled = true;
   try {
-    const f = await deckFile(S), a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-    toast(`Презентація збережена: ${f.slides} слайдів. Відкрийте файл у браузері, F — на весь екран.`, 'good');
+    const f = await (archive ? deckArchive(S) : deckFile(S)), a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    toast(archive ? 'Розпакуйте ZIP і відкрийте HTML-файл у браузері.' : `Презентація збережена: ${f.slides} слайдів. Відкрийте файл у браузері, F — на весь екран.`, 'good');
   } catch (e) { toast('Не вдалося зібрати презентацію. Спробуйте ще раз.', 'bad'); console.error(e); }
   finally { if (btn) btn.disabled = false; }
 }
@@ -750,7 +766,7 @@ document.addEventListener('click', e => {
   if (k === 'liveFf') return liveFf(a.dataset.n);
   if (k === 'liveToggle') { if (LV().run !== 'pause') return lvStop(); if (!lvCan()) return; S.s.flags.weekDone = true; return lvRun('play', Infinity, 1200); }
   if (k === 'startSim') { ui.more = false; topbar(); return startSim(); }
-  if (k === 'deck') { ui.more = false; topbar(); return downloadDeck(); }
+  if (k === 'deck') { ui.more = false; topbar(); return downloadDeck(null, true); }
   if (k === 'stopSim') { ui.more = false; topbar(); return stopSim(); }
   if (k === 'more') { ui.more = !ui.more; topbar(); return; }
   if (k === 'simple') { S.s.flags.simple = !isSimple(S); ui.more = false; render(); toast(isSimple(S) ? 'Простий режим: складні розрахунки й необов\'язкові розділи сховано' : 'Повний режим: відкрито всі розрахунки й розділи', 'good'); return; }
