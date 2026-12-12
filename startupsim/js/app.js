@@ -40,6 +40,14 @@ import './ex10.js';
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
 const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
+  pickBoost: (_, el) => {
+    S.chooseBoost(el.dataset.k);
+    render();
+  },
+  citySafety: () => {
+    S.s.flags.classic = !S.s.flags.classic;
+    render();
+  },
   startPilot: () => { if (S.startPilot()) { save(); render(); } },
   bTool: (_, el) => { const L = LV(); L.tool = L.tool === el.dataset.k ? '' : el.dataset.k; L.panel = ''; render(); }, bHeat: () => { LV().heat = !LV().heat; render(); },
   bBest: () => { const t = bestTile(S), L = LV(); if (!t || !L.tool) return toast('Вільних ділянок не лишилось.', 'bad'); const r = buildAt(S, L.tool, t[0], t[1]); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); },
@@ -337,6 +345,7 @@ function lvCan() {
 }
 function lvStopReason(L) {
   const s = S.s, rw = S.runwayWeeks();
+  if (s.history.at(-1)?.grant) return ['Місто допомогло грошима. Перевірте витрати й спробуйте іншу стратегію.', 'finance'];
   if (pendingLetters(S).length) return ['Прийшов лист, що чекає вашого рішення. Час зупинено.', 'inbox'];
   if (rw !== Infinity && rw < 8 && s.week - L.lowAt >= 4) { L.lowAt = s.week; return ['Грошей лишилось менше ніж на 8 тижнів. Час зупинено: подумайте, що змінити.', 'finance']; }
   if (s.founder.energy < 30 && s.week - L.tiredAt >= 4) { L.tiredAt = s.week; return ['У вас майже не лишилось сил. Час зупинено: додайте відпочинку.', 'dash']; }
@@ -393,8 +402,11 @@ function weekModal(rep) {
   const s = S.s, m = rep.money, r = rep.rec, d = rep.cashAfter - rep.cashBefore;
   const out = r.cost;
   const rw = S.runwayWeeks(), rwText = rw === Infinity ? '' : rw > 104 ? ' Грошей вистачить більше ніж на 2 роки.' : ` Грошей вистачить приблизно на ${Math.max(0, Math.floor(rw))} ${plural(Math.max(0, Math.floor(rw)), 'тиждень', 'тижні', 'тижнів')}.`;
-  const say = d >= 0 ? `Цього тижня ви заробили більше, ніж витратили. Так тримати!` : `Цього тижня ви витратили на ${money(-d)} більше, ніж заробили.${rwText}`;
-  const html = `<p class="wk-say">${icon(d >= 0 ? 'trend' : 'info', 18)} ${esc(say)}</p><div class="wk-cash"><div><small>Було</small><b>${money(rep.cashBefore)}</b></div>${icon('right', 22)}<div><small>Стало</small><b>${money(rep.cashAfter)}</b></div><span class="dl ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${money(Math.abs(d))}</span></div>
+  const result = r.rev - out;
+  const say = result > 0 ? 'Прибуток за тиждень — ' + money(result) + '! Спробуйте повторити цей результат.'
+    : result === 0 ? 'Ви покрили всі витрати. Ще один продаж може дати прибуток.'
+    : 'До окупності бракує ' + money(-result) + '. ' + (m.mkt ? 'Зменште бюджет реклами й оберіть безкоштовний фестиваль.' : 'Спробуйте фестиваль, щоб залучити більше людей.') + rwText;
+  const html = `<p class="wk-say">${icon(result >= 0 ? 'trend' : 'info', 18)} ${esc(say)}</p><div class="wk-cash"><div><small>Було</small><b>${money(rep.cashBefore)}</b></div>${icon('right', 22)}<div><small>Стало</small><b>${money(rep.cashAfter)}</b></div><span class="dl ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${money(Math.abs(d))}</span></div>
     <div class="mini-stats"><div><span>Виручка</span><b class="pos">${money(m.revenue)}</b></div><div><span>Витрати</span><b class="neg">${money(out)}</b></div>${m.invest ? `<div><span>Надходження</span><b class="pos">${money(m.invest)}</b></div>` : ''}<div><span>Відвідувачі</span><b>${num(r.visitors)}</b></div><div><span>${s.product.launched ? 'Нові користувачі' : 'Записалися в чергу'}</span><b>${num(r.signups)}</b></div><div><span>Нові платні</span><b>${num(r.newPaid)}</b></div><div><span>Пішли</span><b>${num(r.churned)}</b></div></div>
     ${rep.built?.length ? `<p class="note ok">${icon('check', 16)} Розробка завершила: ${rep.built.map(f => esc(S.feature(f).t)).join(', ')}</p>` : ''}
     ${rep.notes.map(n => `<p class="note warn">${icon('info', 16)} ${esc(n)}</p>`).join('')}

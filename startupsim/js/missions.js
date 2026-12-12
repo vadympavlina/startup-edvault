@@ -38,6 +38,36 @@ export function newlyDone(S) {
 }
 export function missionsCard(S) {
   const all = missionState(S), open = all.filter(m => !m.was && !m.ok).slice(0, 3), n = all.filter(m => m.was || m.ok).length;
-  const row = m => `<li class="ms"><span class="ms-t"><b>${esc(m.t)}</b><small>${esc(m.d)}</small></span><span class="ms-b" role="meter" aria-valuemin="0" aria-valuemax="${m.g}" aria-valuenow="${m.c}" aria-label="${esc(m.t)}"><i style="width:${Math.round(m.c / m.g * 100)}%"></i></span><small class="ms-n">${m.g > 1 ? `${Math.round(m.c)} з ${m.g}` : m.c ? 'готово' : 'не зроблено'}</small></li>`;
+  const row = m => `<li class="ms"><span class="ms-t"><b>${esc(m.t)}</b><small>${esc(m.d)}</small></span><span class="ms-b" role="meter" aria-valuemin="0" aria-valuemax="${m.g}" aria-valuenow="${m.c}" aria-label="${esc(m.t)}"><i style="width:${Math.round(m.c / m.g * 100)}%"></i></span><small class="ms-n">${m.g > 1 ? `${Math.round(m.c)} з ${m.g}` : m.c ? 'готово' : 'Спробуйте цього тижня'}</small></li>`;
   return `<section class="lv-ms" aria-label="Місії"><h2>${icon('flag', 16)} Місії <span>${n} з ${all.length}</span></h2>${open.length ? `<ul>${open.map(row).join('')}</ul>` : `<p class="ms-all">${icon('award', 18)} Усі місії виконано. Ви збудували справжній бізнес.</p>`}</section>`;
 }
+
+const districts = ['Містечко мрій', 'Квартал майстрів', 'Площа винаходів', 'Місто зірок', 'Столиця ідей'];
+const stamps = ['🚀', '🙌', '💎', '🛠️', '📣', '🤝', '🎪', '🪙', '💚', '🛡️', '🌍', '🌈', '📦', '🏪'];
+
+export function adventure(S) {
+  const s = S.s, all = missionState(S);
+  const earned = all.filter(m => m.was || m.ok).length;
+  const level = Math.min(districts.length - 1, Math.floor(earned / 3));
+  const next = level === districts.length - 1 ? 'Найвищий рівень' : 'До нової кулі ще ' + (3 - earned % 3) + ' ★';
+  const badges = all.map((m, i) => {
+    const got = m.ok || m.was;
+    return `<li class="${got ? 'won' : ''}"><span aria-hidden="true">${got ? stamps[i] : '☆'}</span>${esc(m.t)}<small>${got ? 'Здобуто' : esc(m.d)}</small></li>`;
+  }).join('');
+  const chosen = s.flags.boost?.week === s.week ? s.flags.boost.key : '';
+  const boosts = [
+    ['build', '🛠️', 'Майстерня', '+12 очок роботи'],
+    ['crowd', '🎉', 'Фестиваль', '+350 до потоку людей'],
+    ['rest', '🌳', 'Пікнік', '+25 енергії, до 100'],
+  ];
+  const selection = boosts.map(([key, symbol, title, effect]) =>
+    `<button type="button" data-act="pickBoost" data-k="${key}" aria-pressed="${key === chosen}"><span aria-hidden="true">${symbol}</span><b>${title}${chosen === key ? ' ✓' : ''}</b><small>${effect}</small></button>`
+  ).join('');
+  return `<section class="quest" aria-label="Розвиток міста">
+    <div class="quest-head"><div class="quest-level"><strong>${level + 1}</strong><div><small>Рівень міста</small><h2>${districts[level]}</h2></div></div>
+    <div class="quest-road"><div aria-hidden="true">${districts.map((_, i) => `<i class="${i <= level ? 'lit' : ''}">★</i>`).join('')}</div><small>${next}</small></div>
+    <details><summary>🏆 Мої відзнаки · ${earned}/${all.length}</summary><ul>${badges}</ul></details></div>
+    ${s.over ? '' : `<div class="quest-picks"><div><b>Бонус тижня</b><small>${chosen ? 'Можна змінити до кінця тижня' : 'Оберіть один безкоштовно'}</small></div>${selection}</div>`}
+  </section>`;
+}
+

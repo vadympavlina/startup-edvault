@@ -279,6 +279,11 @@ export class Sim {
   queue(id) { const p = this.s.product; if (!this.feature(id) || this.has(id) || p.queue.includes(id)) return; p.queue.push(id); p.progress[id] ||= 0; }
   unqueue(id) { const p = this.s.product; if (id === '_custom') return; p.queue = p.queue.filter(x => x !== id); }
   moveQueue(id, d) { const q = this.s.product.queue, i = q.indexOf(id), j = i + d; if (i < 0 || j < 0 || j >= q.length) return; [q[i], q[j]] = [q[j], q[i]]; }
+  chooseBoost(key) {
+    const s = this.s;
+    if (s.over || !s.flags.simStarted || !['build', 'crowd', 'rest'].includes(key)) return;
+    s.flags.boost = { week: s.week, key };
+  }
   startPilot() {
     const s = this.s, p = s.product;
     if (s.over || !s.flags.simStarted || s.flags.pilotStart != null) return false;
@@ -586,10 +591,13 @@ export class Sim {
     /* продукт: виправлення багів, технічний борг, черга функцій */
     const p = s.product, mode = { fast: { sp: 1.3, bug: .5, debt: .45 }, balanced: { sp: 1, bug: .25, debt: .15 }, clean: { sp: .8, bug: .1, debt: .03 } }[p.mode];
     const bugMul = s.team.filter(m => m.role === 'dev').reduce((a, m) => a * (this.trait(m).bugs || 1), 1) ** (1 / Math.max(1, s.team.filter(m => m.role === 'dev').length));
-    let pts = caps.dev;
+    const boostKey = s.flags.boost?.week === s.week ? s.flags.boost.key : null;
+    const bonusWork = boostKey === 'build' ? 12 : 0;
+    let pts = caps.dev + bonusWork;
+    if (bonusWork) rep.notes.push('Майстерня додала 12 очок роботи на розробку та виправлення помилок.');
     const fixPts = pts * (p.bugs > 0 || p.debt > 0 ? p.fix : 0); pts -= fixPts;
     const fixedBugs = Math.min(p.bugs, fixPts * 1.6); p.bugs -= fixedBugs; p.debt = Math.max(0, p.debt - Math.max(0, fixPts - fixedBugs / 1.6) * .8);
-    pts *= mode.sp; rep.devPts = caps.dev; rep.built = [];
+    pts *= mode.sp; rep.devPts = caps.dev + bonusWork; rep.built = [];
     while (pts > 0 && p.queue.length) {
       const id = p.queue[0], f = this.feature(id), need = f.cost - (p.progress[id] || 0), use = Math.min(need, pts);
       p.progress[id] = (p.progress[id] || 0) + use; pts -= use;
@@ -618,6 +626,10 @@ export class Sim {
     const launchAge = s.week - p.launchWeek;
     const launchTraffic = p.launched ? Math.max(0, 8 - launchAge) * (b2bT ? 3 : 12) : 0;
     visits[tg].social = s.organic.social * .05 + launchTraffic; visits[tg].seo = s.organic.seo * .3;
+    if (boostKey === 'crowd') {
+      visits[tg].social += 350;
+      rep.notes.push('Фестиваль додав 350 відвідувачів до сезонного перерахунку.');
+    }
     if (s.mkt.events > 0) { visits[tg].events = s.mkt.events * 28 * tgs.fit.events * (b2bT ? .3 : 1); mkSpend.events = 1800; }
     if (s.flags.pressWeek === s.week) visits[tg].press = r.range(1500, 4000) * (b2bT ? .1 : 1);
     if (s.flags.viralWeek === s.week) visits[tg].press += r.range(4000, 12000) * (b2bT ? .05 : 1);
@@ -796,6 +808,10 @@ export class Sim {
     /* засновник: енергія */
     const f = s.founder, worked = this.totalHours();
     f.energy = clamp(f.energy + (this.hoursNow().rest - 8) * 1.6 - Math.max(0, worked - HOURS) * .9 - (s.crunch ? 2 : 0), 0, 100);
+    if (boostKey === 'rest') {
+      f.energy = Math.min(100, f.energy + 25);
+      rep.notes.push('Пікнік відновив до 25 одиниць енергії.');
+    }
     if (f.energy < 8 && !s.flags.burnoutWeek) { s.flags.burnoutWeek = s.week; this.trigger('burnout', rep); }
     if (f.energy > 40) s.flags.burnoutWeek = 0;
 
@@ -862,6 +878,19 @@ export class Sim {
     }
 
     if (s.history.length >= 4 && s.history.slice(-4).every(x => x.rev > x.cost)) this.award('profit');
+
+    // Допомога міста є фінансуванням і не формує прибуток чи продажі.
+    if (s.flags.simStarted && !s.flags.classic && s.cash < 0) {
+      const grant = Math.ceil(-s.cash + Math.max(15000, this.fixedCosts() * 4));
+      s.cash += grant;
+      rec.cash = Math.round(s.cash);
+      rec.grant = grant;
+      rep.money.invest += grant;
+      s.flags.rescues = (s.flags.rescues || 0) + 1;
+      const message = 'Місто виділило ' + money(grant) + ' на нову спробу. Команда й усі здобутки з вами!';
+      rep.events.push({ t: 'Другий шанс', d: message });
+      this.log(message);
+    }
 
     /* кінець гри */
     // гроші закінчились: тиждень, щоб урятувати компанію (кредит, інвестиції, скорочення)

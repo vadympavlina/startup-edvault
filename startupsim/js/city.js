@@ -351,11 +351,35 @@ function drawWarn(S) {
   let y = 14; cx.font = '600 12px system-ui, sans-serif'; cx.textAlign = 'left';
   for (const [t, col] of warnings(S)) { const w = cx.measureText(t).width + 30; cx.fillStyle = '#fff'; rr(14, y, w, 24, 12); cx.fill(); cx.strokeStyle = col; cx.lineWidth = 2; cx.stroke(); cx.lineWidth = 1; cx.fillStyle = col; cx.beginPath(); cx.arc(27, y + 12, 5 + Math.sin(C.t * 5) * .8, 0, 7); cx.fill(); cx.fillStyle = '#1d2330'; cx.fillText(t, 38, y + 16); y += 30; }
 }
+// За кожні три здобуті відзнаки над містом з’являється нова куля.
+function festivalBalloons(S) {
+  const count = Math.min(4, Math.floor(Object.keys(S.s.flags.missions || {}).length / 3));
+  const colors = ['#fe7762', '#ffc73a', '#41ceb1', '#ae8aff'];
+  for (let i = 0; i < count; i++) {
+    const t = C.reduce ? 0 : C.t;
+    cx.save();
+    cx.translate(104 + i * 62 + 9 * Math.sin(t * .45 + i), 126 - 38 * (i % 2) + 8 * Math.sin(t + i));
+    cx.strokeStyle = '#503968';
+    cx.lineWidth = 2;
+    cx.beginPath();
+    cx.moveTo(-12, 13); cx.lineTo(-5, 33); cx.lineTo(5, 33); cx.lineTo(12, 13);
+    cx.stroke();
+    cx.fillStyle = colors[i];
+    cx.beginPath(); cx.ellipse(0, 0, 21, 24, 0, 0, Math.PI * 2); cx.fill(); cx.stroke();
+    cx.fillStyle = '#fff2ce';
+    cx.beginPath(); cx.ellipse(0, 0, 8, 23, 0, 0, Math.PI * 2); cx.fill();
+    cx.fillStyle = '#c77b41';
+    cx.fillRect(-6, 30, 12, 9); cx.strokeRect(-6, 30, 12, 9);
+    cx.restore();
+  }
+}
+
 function draw() {
   const cv = C.cv; if (!cv || !cv.isConnected) return;
   cx = cv.getContext('2d'); const nf = ON() ? .95 : nfOf(C.hour), dk = ON() ? 0 : dusk(C.hour), plan = C.plan, S = C.S;
   C.pend = S.s.inbox.some(m => m.choices && m.chosen == null && m.until === S.s.week); C.crises = activeCrises(S); C.mood = cityMood(S);
   sky(nf, dk);
+  festivalBalloons(S);
   cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
   cx.fillStyle = 'rgba(0,0,0,.09)'; cx.beginPath(); cx.ellipse(OX, OY + N * TH + SLAB + 120, 330, 20, 0, 0, 7); cx.fill();
   island(nf);
