@@ -39,7 +39,7 @@ import './ex9.js';
 import './ex10.js';
 
 const teacher = document.documentElement.hasAttribute('data-teacher') ? await import('./teacher.js') : null;
-let teacherNotes = [];
+const coach = teacher?.session();
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
 const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
@@ -189,7 +189,8 @@ function loadText(text) {
   const res = unpackGame(text);
   if (!res.ok) { toast(res.error, 'bad'); return; }
   const T = new Sim(res.state), sm = res.summary || {};
-  const rows = [['Учень', T.s.founder.name], ['Клас або група', T.s.founder.group || '—'], ['Компанія', T.s.company.name], ['Ідея', T.I.t], ['Тиждень', `${T.s.week + 1} з ${WEEKS}`], ['Стан', T.s.over ? { bankrupt: 'компанія закрилася', sold: 'компанію продано', time: 'гру завершено' }[T.s.over.kind] : 'гра триває'], ['Гроші', money(T.s.cash)], ['Збережено', res.savedAt ? new Date(res.savedAt).toLocaleString('uk-UA') : sm['Збережено'] || '—']];
+  if (teacher && T.s.over?.kind === 'time') T.s.over = null;
+  const rows = [['Учень', T.s.founder.name], ['Клас або група', T.s.founder.group || '—'], ['Компанія', T.s.company.name], ['Ідея', T.I.t], ['Тиждень', `${T.s.week + 1}${teacher ? '' : ' з ' + WEEKS}`], ['Стан', T.s.over ? { bankrupt: 'компанія закрилася', sold: 'компанію продано', time: 'гру завершено' }[T.s.over.kind] : 'гра триває'], ['Гроші', money(T.s.cash)], ['Збережено', res.savedAt ? new Date(res.savedAt).toLocaleString('uk-UA') : sm['Збережено'] || '—']];
   const replacing = !teacher && S && !document.querySelector('.wizard');
   modal({ title: 'Відкрити гру з файлу', cls: 'file-open', html: `<table class="tbl file-sum"><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</tbody></table>
     ${res.edited || T.s.flags.editedFile ? `<p class="note bad">${icon('alert', 16)} <span>Файл змінювали вручну після збереження. Результати можуть не відповідати справжній грі.</span></p>` : `<p class="note ok">${icon('check', 16)} <span>Файл цілий: його не змінювали після збереження.</span></p>`}
@@ -241,9 +242,9 @@ function theme() {
 const runwayText = rw => rw === Infinity ? 'прибуток' : rw > 104 ? '2+ роки' : `${Math.max(0, Math.floor(rw))} ${plural(Math.max(0, Math.floor(rw)), 'тиждень', 'тижні', 'тижнів')}`;
 function topbar() {
   if (!S) return;
-  if (teacher) setHtml($('#coach'),teacher.panel(S,LV().kind==='teacher',teacherNotes));
+  if (teacher) setHtml($('#coach'),teacher.panel(S,LV().kind==='teacher',coach));
   const s = S.s, rw = S.runwayWeeks(), e = Math.round(s.founder.energy);
-  setHtml($('#top'), `<button class="tp-brand" data-act="go" data-to="dash" title="${esc(s.company.name)}: ${esc(S.I.t)}. На головну">${logo(s.company, 36)}<span><b>${esc(s.company.name)}</b><small>${simOn(S) ? `Тиждень ${s.week + 1} з ${WEEKS} · ${dateText(s.week)}` : `Підготовка · етап ${Math.min(STAGES.length, stageInfo(S).cur + 1)} з ${STAGES.length}`}</small></span></button>
+  setHtml($('#top'), `<button class="tp-brand" data-act="go" data-to="dash" title="${esc(s.company.name)}: ${esc(S.I.t)}. На головну">${logo(s.company, 36)}<span><b>${esc(s.company.name)}</b><small>${simOn(S) ? `Тиждень ${s.week + 1}${teacher ? '' : ' з ' + WEEKS} · ${dateText(s.week)}` : `Підготовка · етап ${Math.min(STAGES.length, stageInfo(S).cur + 1)} з ${STAGES.length}`}</small></span></button>
     <div class="tp-stats">
       <span class="tp-s ${s.cash < 30000 ? 'bad' : ''}" title="Гроші компанії">${icon('wallet', 16)}<span><small>Гроші</small><b>${money(s.cash)}</b></span></span>
       ${simOn(S) ? '' : `<span class="tp-s ${rw < 8 ? 'bad' : rw < 16 ? 'warn' : ''} hide-t" title="На скільки тижнів вистачить грошей">${icon('clock', 16)}<span><small>Вистачить на</small><b>${runwayText(rw)}</b></span></span>
@@ -372,7 +373,7 @@ async function endWeek() {
 }
 // сам перехід на наступний тиждень: години, резервна копія, розрахунок, цілі, збереження (без вікон)
 function weekCore(automatic = false) {
-  if (teacher && !automatic) teacherNotes = [];
+  if (teacher && !automatic) coach.clearSteps();
   const s = S.s;
   // Поважаємо вибір у штабі до кінця поточного тижня.
   if (s.flags.cityHours !== s.week) {
@@ -441,6 +442,13 @@ async function lvTick() {
   const L = LV(); if (L.run === 'pause') return;
   lvBusy = true;
   try {
+    if (teacher && L.kind === 'teacher' && coach.notes.length) {
+      if (coach.advance(TICKS)) { autoWeek(); return; }
+      L.tick = Math.floor(coach.elapsed / coach.notes.length);
+      lvPaint();
+      if (coach.elapsed % TICKS === 0) topbar();
+      return;
+    }
     if (L.tick < TICKS - 1) L.tick++; else if (!await lvWeekEnd(L)) return;
     if (L.kind !== 'play' && --L.left <= 0) { const kind = L.kind, reps = L.reps.slice(); lvStop(); if (kind === 'month' && reps.length) monthModal(reps); }
     else lvPaint();
@@ -652,7 +660,8 @@ function teachGame(game,format,report=false) {
     if (v && !Array.isArray(v)) S.s.canvas[key] = [v];
   }
   window.Startup.S = S;
-  teacherNotes = [];
+  S.weekLimit = Infinity;
+  coach.reset();
   for (const k of Object.keys(ui)) delete ui[k];
   ui.view = report ? 'report' : 'dash';
   Object.assign(S.s.flags,{simStarted:true,format:format || (S.I.kind==='hardware'?'physical':'online'),st9:STAGES.length-1});
@@ -664,9 +673,10 @@ function teachGame(game,format,report=false) {
 
 function autoWeek() {
   try {
-    teacherNotes = teacher.plan(S);
+    const notes = teacher.plan(S);
     LV().tick = 0;
     weekCore(true);
+    coach.record(S, notes);
     render();
     if (S.s.over) { lvStop(); ending(); }
   } catch (err) { lvStop(); reportError(err); }
@@ -681,7 +691,10 @@ function autoPlay(step) {
   LV().bOpen = false;
   LV().note = '';
   S.s.flags.weekDone = true;
-  if (!step) lvRun('teacher',Infinity,300);
+  if (!step) {
+    lvRun('teacher',Infinity,coach.delay());
+    if (coach.notes.length) { render(); return; }
+  }
   autoWeek();
 }
 
@@ -842,6 +855,26 @@ document.addEventListener('click', e => {
   const k = a.dataset.act;
   if (teacher) {
     if (['saveFile','deck','print'].includes(k) || ['dlSvg','dlPng'].includes(a.dataset.do)) return;
+    if (k === 'autoSpeed') {
+      coach.setSpeed(Number(a.dataset.speed));
+      if (LV().kind === 'teacher') {
+        clearInterval(lvTimer);
+        lvTimer = setInterval(lvTick,coach.delay());
+      }
+      topbar();
+      return;
+    }
+    if (k === 'autoBack' || k === 'autoNext') {
+      if (lvTimer) lvStop();
+      coach.move(k === 'autoBack' ? -1 : 1,TICKS);
+      topbar();
+      return;
+    }
+    if (k === 'autoExplain') {
+      if (lvTimer) lvStop();
+      teacher.explain(coach);
+      return;
+    }
     if (k === 'autoPlay') return LV().kind === 'teacher' ? lvStop() : autoPlay(false);
     if (k === 'autoStep') return autoPlay(true);
     if (LV().kind === 'teacher') {

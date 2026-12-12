@@ -136,7 +136,7 @@ function help(S, ui) {
       <li><b>Етап 7. Команда.</b> Стилі лідерства, ролі, Scrum і Kanban, наймання, дистанційна робота.</li>
       <li><b>Етап 8. Фриланс.</b> Біржі, резюме, пошук замовника, оформлення ФОП.</li>
       <li><b>Етап 9. Платежі й капітал.</b> Віртуальні банки й картки, види грошей, інвестування, крипто й трейдинг.</li>
-    </ol><p class="muted sm">Гра триває ${WEEKS} тижнів (2 роки). Усі люди й компанії вигадані.</p></section>
+    </ol><p class="muted sm">${S.weekLimit === Infinity ? 'Демонстрація триває без обмеження часу.' : 'Гра триває ' + WEEKS + ' тижнів (2 роки).'} Усі люди й компанії вигадані.</p></section>
     <section class="card"><header class="card-h"><h2>${icon('save')} Збереження й файли</h2></header><ul class="facts">
       <li><b>Шлях стартапу.</b> Дев’ять етапів. На кожному є свої вправи й справи; коли їх виконано, наступний етап і нові розділи відкриваються самі. Раніше відкрити їх не можна. Пункти вправ необов’язкові: вправу можна завершити й не все заповнивши, але повна дає більше зірок.</li>
       <li>Гра автоматично зберігається в цьому браузері. Але на спільному комп'ютері чи в іншому браузері її не буде — тому <b>зберігайте у файл</b>.</li>
@@ -162,7 +162,7 @@ export function report(S) {
   const C = s.canvas, chk = S.canvasCheck();
   const totalRev = sum(h.map(x => x.rev)), stake = S.stake(), val = S.valuation();
   const block = k => { const v = C[k]; const txt = Array.isArray(v) ? v.map(x => k === 'solution' ? S.feature(x)?.t : k === 'channels' ? ({ ads: 'Реклама', bloggers: 'Блогери', social: 'Соцмережі', seo: 'SEO', events: 'Заходи', sales: 'Продажі', referral: 'Реферальна програма' }[x]) : METRICS[x]).filter(Boolean).join(', ') : k === 'segment' ? (v && S.I.segments[v] ? S.seg(v).t : '') : k === 'advantage' ? ADVANTAGES[v]?.t : v; return `<div class="cv-b ${k}"><b>${CANVAS[k].t}</b><p>${esc(txt || '—')}</p>${chk[k] ? `<span class="chip ${chk[k].s}">${chk[k].s === 'ok' ? 'підтверджено' : chk[k].s === 'warn' ? 'припущення' : 'суперечить даним'}</span>` : ''}</div>`; };
-  const end = s.over ? { bankrupt: 'Компанія закрилася: закінчилися гроші.', sold: `Компанію продано за ${money(s.over.value || 0)}.`, time: 'Минуло два роки.', stopped: `Ви завершили симуляцію на ${s.over.week + 1}-му тижні.` }[s.over.kind] : `Гра триває: тиждень ${s.week + 1} з ${WEEKS}.`;
+  const end = s.over ? { bankrupt: 'Компанія закрилася: закінчилися гроші.', sold: `Компанію продано за ${money(s.over.value || 0)}.`, time: 'Минуло два роки.', stopped: `Ви завершили симуляцію на ${s.over.week + 1}-му тижні.` }[s.over.kind] : `Гра триває: тиждень ${s.week + 1}${S.weekLimit === Infinity ? '' : ' з ' + WEEKS}.`;
   return `<div class="report">
     <header class="rp-h">${logo(s.company, 56)}<div><h1>${esc(s.company.name)}</h1><p>${esc(I.pitch)}</p><div class="rp-who"><span>Учень: <b>${esc(s.founder.name)}</b></span>${s.founder.group ? `<span>Клас або група: <b>${esc(s.founder.group)}</b></span>` : ''}<span>Досвід: ${BACKGROUNDS[s.founder.bg].t.toLowerCase()}</span><span>Ідея: ${esc(I.t)}${I.custom ? ' (власна)' : ''}</span><span>${dateText(0)} — ${dateText(s.week)}</span></div></div>
       <div class="row gap wrap no-print"><button class="btn" data-act="saveFile">${icon('save')} Зберегти у файл</button><button class="btn" data-act="print">${icon('printer')} Друкувати / PDF</button></div></header>

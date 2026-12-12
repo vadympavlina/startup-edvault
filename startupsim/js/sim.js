@@ -141,6 +141,7 @@ export function repairState(s) {
 
 export class Sim {
   constructor(state) {
+    this.weekLimit = WEEKS; // Ліміт сеансу не завантажується з файлу учня.
     this.s = repairState(state);
     this.r = rng(this.s);
     this.initMods();
@@ -918,7 +919,7 @@ export class Sim {
       s.flags.broke = s.week; rep.broke = true;
       this.mail({ from: 'Бухгалтерія', kind: 'finance', title: 'Гроші закінчилися!', body: `На рахунку ${money(s.cash)}. Зарплати й рахунки нічим платити. У вас 2 тижні, щоб вийти в плюс: скоротіть витрати (реклама, команда), візьміть замовлення на фрилансі, залучіть гроші або продайте інвестиції. Інакше компанія закриється.` });
     } else if (s.cash >= 0) s.flags.broke = null;
-    if (!s.over && s.week >= WEEKS) { s.over = { kind: 'time', week: s.week }; rep.over = s.over; }
+    if (!s.over && s.week >= this.weekLimit) { s.over = { kind: 'time', week: s.week }; rep.over = s.over; }
     rep.ach = s.newAch || []; s.newAch = [];
     rep.cashAfter = s.cash;
     s.last = { visits: Object.fromEntries(Object.entries(rep.visits || {}).map(([k, v]) => [k, Math.round(v)])), week: rep.week, notes: rep.notes, events: rep.events, ach: rep.ach, built: rep.built, rec: rep.rec, money: rep.money, cashBefore: rep.cashBefore, cashAfter: rep.cashAfter, over: rep.over || null };

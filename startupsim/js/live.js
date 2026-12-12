@@ -2,7 +2,7 @@
 // каналами, день змінюється вечором. Картинку міста малює city.js. Тут лише розмітка (без DOM), таймери й перемотування живуть в app.js.
 import { esc } from './ui.js';
 import { icon } from './icons.js';
-import { money, num, sum, WEEKS, PILOT_WEEKS, PILOT_PROFIT } from './sim.js';
+import { money, num, sum, PILOT_WEEKS, PILOT_PROFIT } from './sim.js';
 import { cityMarkup, paintCity } from './city.js';
 import { buildingPanel } from './bpanel.js';
 import { BUILD, buildTypes, buildCost, builds, MAX_LVL, phys, ownStock } from './physical.js';
@@ -142,14 +142,14 @@ function nextMove(S) {
     action = 'replyNow'; label = 'Вибрати відповідь';
   } else if (s.flags.pilotStart == null && !s.product.launched) {
     title = shop ? 'Відкрийте свій магазин' : 'Запустіть перший продукт';
-    text = 'Старт без витрат. Від ' + money(PILOT_PROFIT) + ' прибутку на тиждень. Тривалість — ' + Math.min(PILOT_WEEKS, WEEKS - s.week) + ' тиж.';
+    text = 'Старт без витрат. Від ' + money(PILOT_PROFIT) + ' прибутку на тиждень. Тривалість — ' + Math.min(PILOT_WEEKS, S.weekLimit - s.week) + ' тиж.';
     action = 'startPilot'; label = 'Прийняти замовлення';
   } else if (s.company.form === 'none' && s.product.launched && (s.flags.pilotStart == null || s.flags.pilotStart < s.week)) {
     title = 'Час приймати оплату від клієнтів'; text = 'У грі реєстрація безкоштовна. Далі ФОП сплачує 5% доходу та 1 300 ₴ на місяць.';
     action = 'quickForm'; label = 'Відкрити ФОП · 0 ₴';
   } else if (s.flags.pilotStart != null && s.week < s.flags.pilotStart + PILOT_WEEKS) {
     title = 'Перше замовлення в роботі';
-    text = 'Завершіть тиждень, щоб отримати оплату. Залишилося виплат — ' + Math.min(WEEKS - s.week, s.flags.pilotStart + PILOT_WEEKS - s.week) + '.';
+    text = 'Завершіть тиждень, щоб отримати оплату. Залишилося виплат — ' + Math.min(S.weekLimit - s.week, s.flags.pilotStart + PILOT_WEEKS - s.week) + '.';
   } else if (shop && ownStock(S) && phys(S).stock <= 0 && !phys(S).incoming) {
     title = 'Поповніть полиці'; text = 'Виберіть кількість товару на складі й замовте партію.';
     action = 'bp'; label = 'Відкрити склад';
@@ -199,7 +199,7 @@ export function liveHome(S, ui) {
         <div class="lv-stage">
           <div class="city-clock">
             <div class="lv-hud" aria-live="off" title="Перемотування зупиниться саме, якщо прийде лист, що чекає на рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили.">
-              <span class="city-week">Тиждень ${Math.min(s.week+1,WEEKS)}</span>
+              <span class="city-week">Тиждень ${Math.min(s.week+1,S.weekLimit)}</span>
               <span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span>
               <i class="lv-wk" aria-hidden="true"><b id="lv-wkb"></b></i>
               <span class="lv-run" id="lv-run">Пауза</span>
