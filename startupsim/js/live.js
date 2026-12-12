@@ -107,7 +107,13 @@ function pilotCard(S) {
   if (s.over) return '';
   const start = s.flags.pilotStart;
   const left = start == null ? PILOT_WEEKS : start + PILOT_WEEKS - s.week;
-  if (left <= 0) return '';
+  if (left <= 0) {
+    if (s.dismissed?.afterPilot) return '';
+    const devices = S.I.kind === 'hardware';
+    const stock = devices || s.flags.format === 'physical';
+    const text = devices ? 'Попередні покупці можуть замовляти пристрої повторно. Стежте за запасом і строком поставки.' : stock ? 'Рекомендації приводять покупців у магазин. Поповнюйте склад до того, як товар закінчиться.' : 'Учасники демонстрації обирають платний план, а задоволені клієнти приводять нових. Підписки дають виручку щотижня.';
+    return `<section class="card"><h2>Продажі після пілота</h2><p>${esc(text)}</p>${s.company.form === 'none' ? '<p>Для оплат зареєструйте ФОП або ТОВ у розділі «Фінанси».</p><button class="btn sm primary" data-act="go" data-to="finance">Відкрити фінанси</button>' : ''}<button class="btn sm ghost" data-act="dismissTip" data-id="afterPilot">Зрозуміло</button></section>`;
+  }
   const title = start == null ? 'Перший замовник' : 'Пілотне замовлення діє';
   const terms = 'Замовник оплачує демонстрацію продукту й покриває нестачу виручки до ' + money(PILOT_PROFIT) + ' прибутку за тиждень.';
   return `<section class="card"><h2>${title}</h2><p>${terms}</p>${start == null

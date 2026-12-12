@@ -634,6 +634,8 @@ export class Sim {
     const canPay = this.hasFlag('pay') && s.company.form !== 'none';
     if (this.hasFlag('pay') && s.company.form === 'none' && s.product.launched) rep.notes.push('Оплата не працює: компанію не зареєстровано (ФОП або ТОВ). Гроші від клієнтів не надходять.');
     const act0 = this.activation();
+    const weeksAfterPilot = s.flags.pilotStart == null ? -1 : s.week - s.flags.pilotStart - PILOT_WEEKS;
+    let renewed = 0;
     for (const k of this.segIds) {
       const g = this.seg(k), u = s.users[k], m = this.modelOf(k), a = this.appeal(k), pF = this.priceF(k);
       const store = this.payOf(k).visits && s.product.launched ? this.payOf(k).visits : 1;
@@ -649,8 +651,16 @@ export class Sim {
         lm = (I.landing[T.a].m + I.landing[T.b].m) / 2;
       }
       const rate = clamp(g.sr * lm * (.35 + a) * (m === 'trial' ? .6 : 1) * boost, 0, .9);
-      const signups = r.binom(Math.round(V), rate);
-      const sr = { visitors: Math.round(V), signups, active: 0, newPaid: 0, churned: 0, lostStock: 0 };
+      // Контакти з демонстрації вже знайомі з продуктом. Перша група більша,
+      // далі приходять рекомендації. Розмір групи залежить від сегмента.
+      let contacts = 0;
+      if (k === tg && weeksAfterPilot >= 0 && p.launched) {
+        const group = clamp(30000 / Math.max(1, g.wtp), 3, 800);
+        contacts = Math.round(group * (weeksAfterPilot === 0 ? 1 : .18) * sat);
+        visits[k].wom += contacts;
+      }
+      const signups = r.binom(Math.round(V), rate) + contacts;
+      const sr = { visitors: Math.round(V) + contacts, signups, active: 0, newPaid: 0, churned: 0, lostStock: 0 };
       // B2B: заявки йдуть у воронку продажів і закриваються через кілька тижнів
       if (g.b2b) {
         const leads = signups + (k === tg ? caps.sales * .32 * g.fit.sales * sat : 0);
@@ -691,12 +701,29 @@ export class Sim {
           if (m === 'freemium' && canPay) { const conv = r.binom(u.free, clamp(.018 * pF * (.4 + a) * 2 * pc, 0, .5)); u.free -= conv; u.paid += conv; u.paidEver += conv; sr.newPaid = conv; }
         }
       }
+      // Частина нових учасників демонстрації одразу обирає платний план.
+      // Переводимо їх із наявної групи, щоб одна людина не рахувалася двічі.
+      if (contacts && canPay && s.price[k] > 0 && !g.b2b && (m === 'trial' || m === 'freemium')) {
+        const pool = m === 'trial' ? 'trial' : 'free';
+        const willing = r.binom(Math.round(contacts * act0), clamp((.55 + a) * pF * pc, 0, 1));
+        const joined = Math.min(u[pool], willing);
+        u[pool] -= joined; u.paid += joined; u.paidEver += joined; sr.newPaid += joined;
+      }
+      // Повторні замовлення пристроїв від попередніх покупців.
+      if (k === tg && weeksAfterPilot >= 0 && m === 'device' && canPay && s.price[k] > 0 && this.reqOk(k)) {
+        const units = g.units || 1, returning = Math.max(0, u.paid - sr.newPaid);
+        const orders = r.binom(returning, clamp(.10 * (.5 + a) * pF * pc, 0, .2));
+        renewed = Math.min(orders, Math.floor(s.stock.units / units));
+        s.stock.units -= renewed * units; unitsSold += renewed * units;
+        revenue += renewed * units * s.price[k] * this.promoPrice() * (1 - this.payFee(k));
+        lost += orders - renewed; sr.lostStock += orders - renewed;
+      }
       // відтік
       const cf = this.churnRate(k), cp = this.churnRate(k, true) * (s.loyalty ? LOYALTY.churn : 1);
       const lf = r.binom(u.free, cf), lp = m === 'device' ? 0 : r.binom(u.paid, cp);
       u.free -= lf; u.paid -= lp; sr.churned += lf + lp;
       if (m === 'device') { const quit = r.binom(u.paid, cp * .5); u.paid -= quit; sr.churned += quit; }
-      if (sr.newPaid) refPaid += k === tg ? sr.newPaid * clamp(visits[k].wom / Math.max(1, V) , 0, 1) : 0;
+      if (sr.newPaid) refPaid += k === tg ? sr.newPaid * clamp(visits[k].wom / Math.max(1, V + contacts) , 0, 1) : 0;
       newPaidAll += sr.newPaid; churnAll += sr.churned;
       segRep[k] = sr;
       // виручка
@@ -711,6 +738,7 @@ export class Sim {
       if (m !== 'device') cogs += u.paid * fc / W2M;
       else if (this.promoOn('bundle')) cogs += sr.newPaid * (g.units || 1) * s.unitCost * PROMOS.bundle.cogs;
     }
+    if (renewed) rep.notes.push('Повторні замовлення пристроїв: ' + renewed + '.');
     if (s.product.launched) s.pendingWait = 0;
     if (lost) rep.notes.push(`Склад порожній: ${lost} ${plural(lost, 'клієнт пішов', 'клієнти пішли', 'клієнтів пішли')} без покупки. Замовте нову партію заздалегідь.`);
 

@@ -2,7 +2,7 @@
 // в онлайні: оренду, потік людей залежно від локації й годин роботи, запас товару, якість постачальника, другу точку.
 // Рушій (sim.js) не змінюється: цей шар лише коригує гроші й записує підсумок у s.phys.last та журнал. Без DOM.
 // Усі витрати прив'язані до розміру бізнесу (середня виручка), тож шар однаково чесний для маленької й великої компанії.
-import { money } from './sim.js';
+import { money, PILOT_WEEKS } from './sim.js';
 
 // pct: частка від середньої виручки, min: мінімум за тиждень. Мала компанія виграє на дешевій локації, велика на потоці.
 export const LOC = {
@@ -78,13 +78,27 @@ export function physicalWeek(S) {
   const demand = own && p.scale ? Math.round(raw / p.scale) : 0;
   let sold = demand, lost = 0, defect = 0;
   if (own) { sold = Math.min(demand, p.stock); lost = demand - sold; p.stock -= sold; defect = Math.round(sold * SUP[p.sup].defect); }
-  if (own) rec.shopSales = sold - defect;
+  // Постійні покупці повертаються по товар. Рахуємо лише видані зі складу покупки.
+  let repeatSales = 0, repeatRevenue = 0, repeatTax = 0;
+  if (own && s.flags.pilotStart != null && rec.week >= s.flags.pilotStart + PILOT_WEEKS
+      && s.company.form !== 'none' && S.hasFlag('pay') && S.modelOf(s.target) !== 'free'
+      && s.price[s.target] > 0 && p.stock > 0 && (!S.seg().b2b || S.reqOk(s.target))) {
+    const previous = s.history.slice(-9, -1);
+    const buyers = previous.reduce((n, w) => n + (w.rev > (w.pilotFee || 0) ? (w.shopSales || 0) : 0), 0);
+    const orders = S.r.binom(buyers, Math.min(.18, .14 * S.priceF(s.target) * (.6 + S.appeal(s.target))));
+    repeatSales = Math.min(p.stock, orders);
+    p.stock -= repeatSales;
+    repeatRevenue = Math.round(repeatSales * s.price[s.target] * S.promoPrice() * (1 - S.payFee(s.target)));
+    repeatTax = Math.round(repeatRevenue * (s.company.form === 'fop' ? .05 : .18));
+  }
+  if (own) rec.shopSales = sold - defect + repeatSales;
+  if (repeatSales) S.log('Повторні покупки в магазині: ' + repeatSales + ' на ' + money(repeatRevenue) + '.');
   const baseRev = rec.rev, lostShare = own && demand > 0 ? lost / demand : 0, defShare = own && demand > 0 ? defect / demand : 0;
   const gain = Math.round(baseRev * mult * (1 - lostShare - defShare) - baseRev);
-  s.cash += gain - rent; rec.rev = Math.round(baseRev + gain); rec.cost = Math.round(rec.cost + rent); rec.cash = Math.round(s.cash);
+  s.cash += gain - rent + repeatRevenue - repeatTax; rec.rev = Math.round(baseRev + gain + repeatRevenue); rec.cost = Math.round(rec.cost + rent + repeatTax); rec.cash = Math.round(s.cash);
   // втома: довгі години й дві точки забирають сили засновника
   const tire = OPEN[p.open].energy + (p.points > 1 ? 3 : 0); if (tire) s.founder.energy = Math.max(0, s.founder.energy - tire);
-  p.lost = lost; p.last = { week: s.week, mult: Math.round(mult * 100) / 100, rent, gain, arrived, late, sold, lost, defect, stock: p.stock, upkeep: upkeepNow(S), boost: Math.round(trafficBoost(S) * 100) / 100 };
+  p.lost = lost; p.last = { week: s.week, mult: Math.round(mult * 100) / 100, rent, gain, arrived, late, sold: sold + repeatSales, repeatSales, lost, defect, stock: p.stock, upkeep: upkeepNow(S), boost: Math.round(trafficBoost(S) * 100) / 100 };
   S.log(`Фізична точка: потік ×${p.last.mult}, оренда й зміни ${money(rent)}${own ? `, продано ${sold} шт., запас ${p.stock} шт.` : ''}${builds(S).items.length ? `. Будівлі міста: потік ×${p.last.boost}, утримання ${money(p.last.upkeep)}` : ''}.`);
   if (own && lost > 0) S.log(`Товару не вистачило: втрачено ${lost} покупок. Замовте більше.`);
   if (late) S.log('Поставку затримали: товар приїде пізніше.');
