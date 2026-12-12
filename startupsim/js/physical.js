@@ -78,6 +78,7 @@ export function physicalWeek(S) {
   const demand = own && p.scale ? Math.round(raw / p.scale) : 0;
   let sold = demand, lost = 0, defect = 0;
   if (own) { sold = Math.min(demand, p.stock); lost = demand - sold; p.stock -= sold; defect = Math.round(sold * SUP[p.sup].defect); }
+  if (own) rec.shopSales = sold - defect;
   const baseRev = rec.rev, lostShare = own && demand > 0 ? lost / demand : 0, defShare = own && demand > 0 ? defect / demand : 0;
   const gain = Math.round(baseRev * mult * (1 - lostShare - defShare) - baseRev);
   s.cash += gain - rent; rec.rev = Math.round(baseRev + gain); rec.cost = Math.round(rec.cost + rent); rec.cash = Math.round(s.cash);

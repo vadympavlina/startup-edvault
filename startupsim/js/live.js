@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { money, num, sum } from './sim.js';
 import { cityMarkup, paintCity } from './city.js';
 import { buildingPanel } from './bpanel.js';
-import { BUILD, buildTypes, buildCost, builds, MAX_LVL } from './physical.js';
+import { BUILD, buildTypes, buildCost, builds, MAX_LVL, phys, ownStock } from './physical.js';
 import { missionsCard } from './missions.js';
 
 export const TICKS = 14;   // півдня на тиждень: ранок і вечір кожного з семи днів
@@ -59,10 +59,54 @@ function popCard(S, L) {
   return `<div class="lv-pop ${x > 52 ? 'l' : 'r'}">${buildingPanel(S, L.panel)}</div>`;
 }
 
+// Одна підказка за поточним станом гри. Після повернення зі збереження
+// гравець продовжує з того кроку, до якого вже дійшов.
+function firstSaleGuide(S) {
+  const s = S.s, p = s.product, physical = s.flags.format === 'physical';
+  if (s.over || s.dismissed?.firstSaleGuide) return '';
+  const shop = physical && ownStock(S);
+  const sold = shop
+    ? s.history.some(w => (w.shopSales ?? w.newPaid) > 0 && w.rev > 0)
+    : S.segIds.some(k => s.users[k].paidEver > 0 || s.users[k].paid > 0);
+  if (sold) return '';
+
+  function hint(text, label, action, key) {
+    const button = label ? `<button type="button" class="btn sm primary" data-act="${action}" data-${action === 'go' ? 'to' : 'k'}="${key}">${esc(label)}</button>` : '';
+    return `<section class="card" aria-label="До першого продажу"><h2>До першого продажу</h2><p>${esc(text)}</p><div class="row gap wrap">${button}<button type="button" class="btn sm ghost" data-act="dismissTip" data-id="firstSaleGuide">Сховати підказки</button></div></section>`;
+  }
+  const advance = text => hint(text + ' Натисніть «Тиждень» угорі екрана.');
+  if (pendingLetters(S).length) return hint('Відкрийте лист і виберіть відповідь. Потім можна продовжити тиждень.', physical ? 'Відкрити офіс' : 'Відкрити штаб', 'bp', 'hq');
+  if (!p.launched) {
+    if (S.canLaunch()) return hint('Перша функція готова. У розділі «Продукт» натисніть «Запустити першу версію».', 'До запуску', 'go', 'product');
+    if (p.queue.length) return advance('Перша функція вже в черзі. Команда працює над нею щотижня.');
+    return hint('У списку «Можна додати» виберіть одну функцію й натисніть «У роботу».', physical ? 'Відкрити виробництво' : 'Відкрити розробку', 'bp', 'dev');
+  }
+  if (S.modelOf(s.target) === 'free') return hint('Зараз користувачі отримують продукт безкоштовно. Для продажів виберіть у розділі «Ціна» модель із платною пропозицією.', 'Обрати модель', 'go', 'pricing');
+  const needed = !S.hasFlag('pay') ? Object.keys(S.I.features).find(k => S.feature(k).pay) : S.seg().b2b && S.missingReq()[0];
+  if (needed) {
+    const name = S.feature(needed).t;
+    if (p.queue.includes(needed)) return advance('У черзі є «' + name + '». Дочекайтеся завершення розробки.');
+    return hint('Для продажів потрібна функція «' + name + '». У розділі «Продукт» натисніть біля неї «У роботу».', 'До функцій', 'go', 'product');
+  }
+  if (s.company.form === 'none') return hint('Щоб приймати оплату, відкрийте «Фінанси» й зареєструйте ФОП або ТОВ у блоці «Форма компанії».', 'Відкрити фінанси', 'go', 'finance');
+  if (S.I.kind === 'hardware' && s.stock.units < (S.seg().units || 1)) {
+    if (s.stock.orders.length) return advance('Партія пристроїв у дорозі. Дату прибуття видно у фінансах.');
+    return hint('Для першого замовлення потрібні пристрої. У блоці «Склад і виробництво» оберіть розмір партії й замовте її.', 'До закупівлі', 'go', 'finance');
+  }
+  if (shop && phys(S).stock <= 0) {
+    if (phys(S).incoming) return advance('Товар уже в дорозі. Дочекайтеся поставки.');
+    return hint('На складі закінчився товар. Оберіть кількість у блоці «Замовити партію».', 'Відкрити склад', 'bp', 'srv');
+  }
+  if (!s.price[s.target] || S.priceF(s.target) < .3) return hint('Перевірте ціну для своєї аудиторії. Встановіть додатну ціну й подивіться, скільки клієнтів готові платити.', physical ? 'Відкрити магазин' : 'Відкрити застосунок', 'bp', 'app');
+  if (!s.history.at(-1)?.visitors && !s.mkt.ads && !s.mkt.bloggers && !s.mkt.events) return hint('Залучіть перших відвідувачів. Спробуйте один канал просування, потім натисніть «Тиждень». Бюджет реклами списується щотижня.', physical ? 'Відкрити рекламу' : 'Відкрити маркетинг', 'bp', 'mkt');
+  return advance(S.seg().b2b ? 'Організаціям потрібен час на рішення. Перевіряйте нові заявки й платних клієнтів у тижневому звіті.' : 'Продукт готовий до продажів. У тижневому звіті перевірте, скільки відвідувачів стали покупцями.');
+}
+
 export function liveHome(S, ui) {
   const s = S.s, L = liveState(ui), rw = S.runwayWeeks(), h = s.history, last = h.at(-1), prev = h.at(-2), fc = forecast(S, 4);
   const net = last && prev ? last.cash - prev.cash : 0;
   return `<section class="lv" aria-label="Живий офіс компанії">
+    ${firstSaleGuide(S)}
     <div class="lv-grid"><div class="lv-col"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off" title="Перемотування зупиниться саме, якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили."><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p>${L.panel ? popCard(S, L) : ''}${S.s.flags.format === 'physical' ? `<button type="button" class="lv-bld" data-act="bToggle" aria-pressed="${!!(L.bOpen || L.tool)}">${icon('building', 16)} Будівництво</button>` : ''}</div>${S.s.flags.format === 'physical' && (L.bOpen || L.tool) ? buildBar(S, L) : ''}</div>
       ${`<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
     <div id="lv-note" role="status" aria-live="polite"></div>
