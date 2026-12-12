@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { money, num, pct, HOURS, plural } from './sim.js';
 import { CHANNELS, roleName } from './data.js';
 import { crisisOf } from './crises.js';
-import { LOC, OPEN, SUP, phys, rentNow, siteCost, UPKEEP, workCut, FIRST_STOCK, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
+import { MAX_SHOPS, extraRent, canExpand, LOC, OPEN, SUP, phys, rentNow, siteCost, UPKEEP, workCut, FIRST_STOCK, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -180,15 +180,25 @@ function srv(S) {
 
 const trafficText = value => value === 1 ? 'звичайний потік' : 'на ' + Math.round((value-1)*100) + '% більше людей';
 const card = (act, key, selected, title, effect, note) => option(act,title,effect,{key,selected,note});
+function networkCard(S) {
+  const count = phys(S).points, cost = secondCost(S), missing = cost - S.s.cash;
+  if (count >= MAX_SHOPS) return info('Усі магазини міста відкрито! Стеж за запасами, щоб товару вистачало для всієї мережі.');
+  const growth = Math.round(60 / (1 + .6 * (count - 1)));
+  return `<div class="cb-l"><b>${icon('building', 15)} Магазин №${count+1} · до ${MAX_SHOPS} у місті</b>
+    <p>На карті з’явиться нова точка. Потік людей +${growth}%, витрати +${money(extraRent(S))}/тиж. Усі магазини мають спільний склад, ціни й графік.</p>
+    <button class="btn sm primary" data-act="phSecond" ${missing > 0 ? 'disabled' : ''}>${icon('plus',14)} Відкрити за ${money(cost)}</button>
+    ${missing > 0 ? '<p>Залишилося зібрати '+money(missing)+'.</p>' : ''}</div>`;
+}
 function shopP(S) {
   const p = phys(S), s = S.s, k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
   return `<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('За тиждень', money(rentNow(S)))}${tile('Точок', p.points)}</div>
   ${launchCard(S)}
+  ${networkCard(S)}
   ${mods(S).length ? mods(S).map(m => info('Зараз діє: ' + esc(m.t) + ', потік ×' + m.traffic + ' до кінця тижня ' + (m.until + 1) + '.')).join('') : ''}
   ${sec('Де магазин','Місце')}<div class="cb-pcs">${Object.entries(LOC).map(([id, l]) => card('phLoc', id, p.loc === id, l.t, l.d, `${money(siteCost(S,l,p.points))}/тиж. · ${trafficText(l.traffic)}`)).join('')}</div>
   ${sec('Години роботи','Години')}<div class="cb-pcs">${Object.entries(OPEN).map(([id, o]) => card('phOpen', id, p.open === id, o.t, o.d, `${o.min ? money(siteCost(S,o,p.points)) + '/тиж.' : 'Без доплат'} · ${trafficText(o.traffic)}`)).join('')}</div>
   ${sec('Ціна для «' + G.short + '»','Ціна')}${priceCards(S)}<div class="cb-sl"><input type="range" min="0" max="${max}" step="1" value="${s.price[k]}" data-in="price" data-k="${k}" aria-label="Ціна для ${esc(G.short)}">${out('p-' + k, money(s.price[k]) + (S.I.kind === 'hardware' ? '/шт' : '/міс'))}</div>
-  ${sec('Ще один магазин','Друга точка')}${p.points >= 2 ? info('Друга точка працює: потік більший на 60%, але оренда подвоєна.') : `<div class="cb-l"><b>${icon('building', 15)} Друга точка</b><p>Відкрийте точку в іншому районі: потік ще на 60% більший, але оренда подвоїться. Потрібно ${money(secondCost(S))}.</p><button class="btn sm primary" data-act="phSecond" ${s.cash >= secondCost(S) ? '' : 'disabled'}>${icon('plus', 14)} Відкрити за ${money(secondCost(S))}</button></div>`}`;
+  `;
 }
 function storeP(S) {
   const p = phys(S), own = ownStock(S), eng = S.s.stock?.units || 0, st = own ? p.stock : eng, lim = 120, pct2 = Math.min(100, Math.round(st / lim * 100)), last = p.last;
@@ -281,6 +291,7 @@ export function buildingAdvice(S, key) {
     if (!p.launched) return s.flags.pilotStart == null ? pick('startPilot','Перший замовник допоможе запустити продукт без витрат.') :
       S.canLaunch() ? pick('launch','Перша версія готова до показу.') : visit('dev','Підготувати продукт','Для запуску потрібна перша функція.');
     if (shop && scarce && !incoming) return visit('srv','Перевірити склад','Запас малий. Спершу перевірте, чи вистачить товару.');
+    if (shop && canExpand(S)) return pick('phSecond','За чотири тижні є прибуток. Після відкриття залишаться гроші ще на два тижні роботи.');
     if (shop && low && s.phys.loc !== 'home') return pick('phLoc','У спальному районі найменша оренда. Це допоможе зберегти гроші.',{k:'home'});
     if (S.modelOf(s.target) !== 'free') {
       if (!S.hasFlag('pay')) return visit('dev','Перевірити оплату','Щоб продавати, потрібно підготувати функцію оплати.');

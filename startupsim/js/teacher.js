@@ -2,7 +2,7 @@
 import { Sim, newGame } from './sim.js';
 import { applyWeekPlan, upgradeAdvice } from './bpanel.js';
 import { cityStory } from './live.js';
-import { order, orderSizes, phys, setLoc, setOpen, setSup, unitCost } from './physical.js';
+import { canExpand, extraRent, openSecond, secondCost, order, orderSizes, phys, setLoc, setOpen, setSup, unitCost } from './physical.js';
 import { esc, modal } from './ui.js';
 import { icon } from './icons.js';
 
@@ -122,6 +122,11 @@ export function plan(S) {
     if (next) { S.queue(next.id); notes.push(step('Додаю в розробку «'+S.feature(next.id).t.replace(/^«|»$/g,'')+'»', next.why)); }
   }
   supply(S,notes);
+  if (s.flags.format === 'physical' && canExpand(S)) {
+    const cost = secondCost(S), rent = extraRent(S);
+    if (openSecond(S).ok) notes.push(step('Відкриваю магазин №'+phys(S).points+' за '+amount(cost),
+      'За останні 4 тижні ми в плюсі. Нова точка привабить більше людей. Витрати зростуть на '+amount(rent)+' за тиждень. Після відкриття залишиться запас грошей на два тижні.'));
+  }
   const tired = s.founder.energy < 45, build = p.queue.length && (!S.reqOk() || !S.hasFlag('pay'));
   const story = cityStory(S);
   if (story && !story.picked) {

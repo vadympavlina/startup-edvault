@@ -30,8 +30,8 @@ export const phys = S => (S.s.phys ||= initPhys(S));
 export const ownStock = S => S.I.kind !== 'hardware';
 export const noticed = S => avgRev(S) >= 6000; // дрібні неприємності чіпляються лише до крамниці, яка вже щось значить
 const avgRev = S => { const h = S.s.history.slice(-4); return h.length ? h.reduce((a, x) => a + x.rev, 0) / h.length : 0; };
-export const siteCost = (S, o, pts) => Math.round(Math.max(o.min, o.pct * avgRev(S)) * pts);
-export const rentNow = S => { const p = phys(S); return siteCost(S, LOC[p.loc], p.points) + siteCost(S, OPEN[p.open], p.points) + upkeepNow(S); };
+export const siteCost = (S, o, pts) => Math.round(Math.max(o.min, o.pct * avgRev(S)) + o.min * (pts - 1));
+export const rentNow = (S, pts = phys(S).points) => { const p = phys(S); return siteCost(S, LOC[p.loc], pts) + siteCost(S, OPEN[p.open], pts) + upkeepNow(S); };
 // тимчасові умови (ремонт дороги, свято): { traffic: множник, until: тиждень, t: назва }
 export const mods = S => (phys(S).mods || []).filter(m => m.until >= S.s.week);
 export const addMod = (S, m) => { const p = phys(S); p.mods = [...mods(S), m]; };
@@ -39,7 +39,19 @@ export const modTraffic = S => mods(S).reduce((a, m) => a * (m.traffic || 1), 1)
 export const trafficNow = S => { const p = phys(S); return LOC[p.loc].traffic * OPEN[p.open].traffic * (1 + .6 * (p.points - 1)) * modTraffic(S) * trafficBoost(S); };
 // суми подій прив'язані до розміру бізнесу: ремонт каси не має коштувати однаково маленькій і великій крамниці
 export const sc = (S, n) => Math.max(500, Math.round(n * Math.min(3, Math.max(.2, avgRev(S) / 30000)) / 100) * 100);
-export const secondCost = S => Math.max(SCALE_MIN, Math.round(avgRev(S) * 5));
+// Філії замінюють фонові будинки в порядку відкриття. У файлі достатньо кількості.
+export const SHOP_SITES = [[3,9], [9,3], [9,6], [0,6], [2,1]];
+export const MAX_SHOPS = SHOP_SITES.length + 1;
+export const secondCost = S => Math.max(SCALE_MIN, Math.round(avgRev(S) * 2 / phys(S).points));
+export const extraRent = S => rentNow(S, phys(S).points + 1) - rentNow(S);
+export function canExpand(S) {
+  const s = S.s, p = phys(S), recent = s.history.slice(-4);
+  if (s.over || !s.product.launched || p.points >= MAX_SHOPS || p.lost || s.week < (s.flags.pilotStart ?? 0) + PILOT_WEEKS) return false;
+  if (s.week - (p.openedAt ?? -4) < 4 || recent.length < 4) return false;
+  const costs = recent.reduce((sum,w) => sum + w.cost, 0);
+  return recent.every(w => !w.grant) && avgRev(S) > costs / 4 + extraRent(S)
+    && s.cash >= secondCost(S) + costs / 2 + 2 * extraRent(S);
+}
 // одиниця товару = певна кількість покупок: так склад має зрозумілі числа (десятки), хоч би скільки було клієнтів
 const demandRaw = (S, rec) => Math.max(rec.signups || 0, rec.newPaid || 0, (rec.visitors || 0) * .25);
 export const unitCost = (S, supId) => { const p = phys(S), u = p.last && p.last.sold > 0 ? avgRev(S) / Math.max(1, p.last.sold + p.last.lost) : 60; return Math.max(5, Math.round(u * SUP[supId].cost * (p.price || 1) * (1 - workCut(S)))); };
@@ -59,10 +71,12 @@ export function order(S, n) {
 }
 export function openSecond(S) {
   const p = phys(S), c = secondCost(S);
-  if (p.points >= 2) return { ok: false, msg: 'Друга точка вже відкрита.' };
+  if (S.s.over || p.points >= MAX_SHOPS) return { ok: false, msg: 'Немає вільних місць для магазинів.' };
   if (S.s.cash < c) return { ok: false, msg: 'Не вистачає грошей на відкриття точки.' };
-  S.s.cash -= c; p.points = 2; S.log('Відкрито другу точку: більше покупців, але й оренда подвоїлась.');
-  return { ok: true, msg: 'Другу точку відкрито' };
+  S.s.cash -= c; p.points++; p.openedAt = S.s.week;
+  const msg = 'Магазин №' + p.points + ' відкрито на карті';
+  S.log(msg + '. Вкладено ' + money(c) + '.');
+  return { ok: true, msg };
 }
 
 /* ── тиждень ── */
@@ -96,7 +110,7 @@ export function physicalWeek(S) {
   const baseRev = rec.rev, lostShare = own && demand > 0 ? lost / demand : 0, defShare = own && demand > 0 ? defect / demand : 0;
   const gain = Math.round(baseRev * mult * (1 - lostShare - defShare) - baseRev);
   s.cash += gain - rent + repeatRevenue - repeatTax; rec.rev = Math.round(baseRev + gain + repeatRevenue); rec.cost = Math.round(rec.cost + rent + repeatTax); rec.cash = Math.round(s.cash);
-  // втома: довгі години й дві точки забирають сили засновника
+  // втома: довгі години й кілька точок забирають сили засновника
   const tire = OPEN[p.open].energy + (p.points > 1 ? 3 : 0); if (tire) s.founder.energy = Math.max(0, s.founder.energy - tire);
   p.lost = lost; p.last = { week: s.week, mult: Math.round(mult * 100) / 100, rent, gain, arrived, late, sold: sold + repeatSales, repeatSales, lost, defect, stock: p.stock, upkeep: upkeepNow(S), boost: Math.round(trafficBoost(S) * 100) / 100 };
   S.log(`Фізична точка: потік ×${p.last.mult}, оренда й зміни ${money(rent)}${own ? `, продано ${sold} шт., запас ${p.stock} шт.` : ''}${builds(S).items.length ? `. Будівлі міста: потік ×${p.last.boost}, утримання ${money(p.last.upkeep)}` : ''}.`);
