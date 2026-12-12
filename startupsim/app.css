@@ -1209,3 +1209,26 @@ body:has(.md-back:not(.out) :is(.city-dialog,.week)) .toast { z-index:190; }
 .lv-pop .cb-choice strong { align-self:flex-start; }
 body:has(.lv-pop) .toast { bottom:auto; top:12px; max-width:90vw; width:max-content; }
 @media(max-height:600px) { .lv-pop .cb-h0 p,.lv-pop .cb-jumps { display:none; } }
+
+/* Підказка відрізняється від позначки вже обраного варіанта. */
+.lv-pop .cb-h0:has(.cb-guide) p { display:none; }
+.lv-pop .cb-guide {
+  display:grid; gap:3px; margin:6px 0 0; padding:0; width:100%; background:none; border:0;
+  font:500 14px/1.35 'Golos Text',sans-serif; text-align:left; color:white; cursor:pointer;
+}
+.lv-pop .cb-guide b { color:#ffe083; font:700 15px Rubik,sans-serif; }
+.lv-pop .cb-guide:hover b { text-decoration:underline; }
+.lv-pop .cb-guide:focus-visible { outline:2px solid #ffdf82; outline-offset:4px; }
+.lv-pop .cb-b button.recommended, .city-options button.recommended {
+  background:#fff4c6; border:2px solid #9d5800; color:#32203d;
+  box-shadow:0 0 0 3px #ffcf44,2px 4px #402856;
+}
+.lv-pop .cb-b button.recommended:focus-visible { outline:3px solid #483584; outline-offset:3px; }
+.lv-pop .cb-b button .rec-tag, .city-options button .rec-tag {
+  display:inline-block; align-self:flex-start; width:fit-content; border-radius:7px; background:#462b74;
+  color:#ffeb94; padding:4px 8px; font:700 13px/1.2 Rubik,sans-serif;
+}
+.lv-pop .cb-ord button .rec-tag { align-self:center; padding:3px 5px; font-size:12px; }
+.lv-pop .cb-b [data-suggestion] { flex-direction:row; align-items:center; gap:10px; }
+.city-options .rec-why { font-weight:500; line-height:1.4; }
+@media (max-height:600px) { .lv-pop .cb-guide { font-size:12px; } }
