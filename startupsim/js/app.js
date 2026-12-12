@@ -38,6 +38,8 @@ import './ex8.js';
 import './ex9.js';
 import './ex10.js';
 
+const teacher = document.documentElement.hasAttribute('data-teacher') ? await import('./teacher.js') : null;
+let teacherNotes = [];
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
 const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
@@ -108,7 +110,7 @@ const ui = { view: 'dash' };
 // гра, перенесена зі старої адреси: кладемо в сховище, якщо тут ще немає власного збереження
 let migrated = '';
 {
-  const mig = await takeMigration();
+  const mig = !teacher && await takeMigration();
   if (mig) {
     try {
       if (localStorage.getItem(KEY)) migrated = 'exists';
@@ -122,7 +124,7 @@ const oldFormat = T => { if (T.s.flags.simStarted === undefined) T.s.flags.simSt
 const BROKEN_KEY = 'edvault-startup-broken', BAK_KEY = 'edvault-startup-prev';
 let broken = null; // сире збереження, яке не вдалося прочитати: його не стираємо
 try {
-  const raw = localStorage.getItem(KEY);
+  const raw = !teacher && localStorage.getItem(KEY);
   if (raw) {
     try {
       const saved = JSON.parse(raw);
@@ -133,7 +135,7 @@ try {
 if (broken) { try { localStorage.setItem(BROKEN_KEY, broken); } catch { /* немає місця */ } }
 let saveWarned = false, stale = false;
 const save = () => {
-  if (!S || stale) return; // збереження вимкнене, поки гра змінилася в іншій вкладці: інакше вкладки затирали б одна одну
+  if (teacher || !S || stale) return; // збереження вимкнене, поки гра змінилася в іншій вкладці: інакше вкладки затирали б одна одну
   try { localStorage.setItem(KEY, JSON.stringify({ s: S.s, view: ui.view })); saveWarned = false; }
   catch {
     // сховище переповнене чи заборонене: гра триває, але прогрес не збережеться в браузері
@@ -157,7 +159,7 @@ const C = {
 
 /* ═════════ збереження у файл і відкриття з файлу ═════════ */
 function saveFile() {
-  if (!S) return;
+  if (teacher || !S) return;
   S.s.flags.fileWeek = S.s.week; S.s.flags.fileSaves = (S.s.flags.fileSaves || 0) + 1; S.s.flags.fileSavedAt = new Date().toISOString();
   const name = fileName(S), blob = new Blob([serializeGame(S, ui)], { type: 'application/octet-stream' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -167,6 +169,7 @@ function saveFile() {
 }
 let fileInput = null;
 function openFile() {
+  if (teacher && lvTimer) lvStop();
   if (!fileInput) {
     fileInput = h('<input type="file" accept=".edvault,.json,application/json" hidden>');
     document.body.appendChild(fileInput);
@@ -175,6 +178,7 @@ function openFile() {
   fileInput.click();
 }
 function readFile(f) {
+  if (teacher && lvTimer) lvStop();
   if (f.size > 20e6) { toast('Файл завеликий для збереження симулятора', 'bad'); return; }
   const r = new FileReader();
   r.onload = () => loadText(String(r.result));
@@ -186,15 +190,22 @@ function loadText(text) {
   if (!res.ok) { toast(res.error, 'bad'); return; }
   const T = new Sim(res.state), sm = res.summary || {};
   const rows = [['Учень', T.s.founder.name], ['Клас або група', T.s.founder.group || '—'], ['Компанія', T.s.company.name], ['Ідея', T.I.t], ['Тиждень', `${T.s.week + 1} з ${WEEKS}`], ['Стан', T.s.over ? { bankrupt: 'компанія закрилася', sold: 'компанію продано', time: 'гру завершено' }[T.s.over.kind] : 'гра триває'], ['Гроші', money(T.s.cash)], ['Збережено', res.savedAt ? new Date(res.savedAt).toLocaleString('uk-UA') : sm['Збережено'] || '—']];
-  const replacing = S && !document.querySelector('.wizard');
+  const replacing = !teacher && S && !document.querySelector('.wizard');
   modal({ title: 'Відкрити гру з файлу', cls: 'file-open', html: `<table class="tbl file-sum"><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</tbody></table>
     ${res.edited || T.s.flags.editedFile ? `<p class="note bad">${icon('alert', 16)} <span>Файл змінювали вручну після збереження. Результати можуть не відповідати справжній грі.</span></p>` : `<p class="note ok">${icon('check', 16)} <span>Файл цілий: його не змінювали після збереження.</span></p>`}
+    ${teacher ? '<p class="sm muted">Відкриється тимчасова копія. Поточна демонстрація завершиться без збереження.</p>' : ''}
     ${replacing ? `<p class="sm muted">Поточна гра «${esc(S.s.company.name)}» (тиждень ${S.s.week + 1}) буде замінена. Якщо вона ще потрібна — <button class="link" data-f="saveCur">спершу збережіть її у файл</button>.</p>` : ''}
-    <div class="row end gap wrap"><button class="btn" data-f="report">Відкрити звіт</button><button class="btn primary" data-f="play">${T.s.over ? 'Відкрити гру' : 'Продовжити гру'}</button></div>`,
+    <div class="row end gap wrap"><button class="btn" data-f="report">Відкрити звіт</button>${teacher && !T.s.flags.simStarted && !T.s.over ? '<button class="btn" data-f="online">Онлайн-бізнес</button><button class="btn primary" data-f="physical">Фізичний бізнес</button>' : `<button class="btn primary" data-f="play">${T.s.over ? 'Відкрити гру' : 'Продовжити гру'}</button>`}</div>`,
     onOpen: api => api.el.addEventListener('click', e => {
       const b = e.target.closest('[data-f]'); if (!b) return;
       if (b.dataset.f === 'saveCur') { saveFile(); return; }
       if (res.edited) T.s.flags.editedFile = true;
+      if (teacher) {
+        const mode = b.dataset.f;
+        api.close();
+        teachGame(T,mode==='online'||mode==='physical'?mode:T.s.flags.format,mode==='report');
+        return;
+      }
       oldFormat(T); lvReset(); S = T; window.Startup.S = S;
       for (const k of Object.keys(ui)) delete ui[k];
       Object.assign(ui, res.ui, { view: b.dataset.f === 'report' ? 'report' : VIEWS[res.ui.view] ? res.ui.view : 'dash' });
@@ -230,6 +241,7 @@ function theme() {
 const runwayText = rw => rw === Infinity ? 'прибуток' : rw > 104 ? '2+ роки' : `${Math.max(0, Math.floor(rw))} ${plural(Math.max(0, Math.floor(rw)), 'тиждень', 'тижні', 'тижнів')}`;
 function topbar() {
   if (!S) return;
+  if (teacher) setHtml($('#coach'),teacher.panel(S,LV().kind==='teacher',teacherNotes));
   const s = S.s, rw = S.runwayWeeks(), e = Math.round(s.founder.energy);
   setHtml($('#top'), `<button class="tp-brand" data-act="go" data-to="dash" title="${esc(s.company.name)}: ${esc(S.I.t)}. На головну">${logo(s.company, 36)}<span><b>${esc(s.company.name)}</b><small>${simOn(S) ? `Тиждень ${s.week + 1} з ${WEEKS} · ${dateText(s.week)}` : `Підготовка · етап ${Math.min(STAGES.length, stageInfo(S).cur + 1)} з ${STAGES.length}`}</small></span></button>
     <div class="tp-stats">
@@ -238,7 +250,7 @@ function topbar() {
       <span class="tp-s hide-m" title="Скільки людей користуються продуктом">${icon('users', 16)}<span><small>Клієнти</small><b>${num(S.activeUsers())}</b></span></span>`}
       <span class="tp-s ${e < 30 ? 'bad' : e < 60 ? 'warn' : ''} hide-m" title="Ваші сили. Падають, якщо працювати забагато">${icon('bolt', 16)}<span><small>Сили</small><b>${e}%</b></span></span>
     </div>
-    <button class="btn top-save" data-act="saveFile" title="Зберегти всю гру у файл (Ctrl+S)" aria-label="Зберегти гру у файл">${icon('save', 16)}<span>Зберегти</span></button>
+    ${teacher ? `<button class="btn ib-b" data-act="openFile" aria-label="Відкрити файл" title="Відкрити файл">${icon('open',18)}</button>` : `<button class="btn top-save" data-act="saveFile" title="Зберегти всю гру у файл (Ctrl+S)" aria-label="Зберегти гру у файл">${icon('save', 16)}<span>Зберегти</span></button>`}
     <div class="more-w"><button class="btn ib-b" data-act="more" aria-label="Ще" aria-expanded="${!!ui.more}" title="Ще">${icon('more', 18)}</button>${ui.more ? morePop() : ''}</div>
     ${simOn(S) ? timeControls()
       : `<button class="btn primary end-week prep" data-act="go" data-to="dash" title="Спершу пройдіть усі десять етапів: тоді відкриється запуск симуляції">${icon('flag', 16)}<span>Підготовка: ${stageInfo(S).list.filter(x => x.done).length} з ${STAGES.length} етапів</span></button>`}`);
@@ -248,14 +260,14 @@ function morePop() {
   return `<div class="more-pop" role="menu"><div class="founder"><span class="av">${esc(s.founder.name.split(' ').map(x => x[0]).join('').slice(0, 2))}</span><div><b>${esc(s.founder.name)}</b><small>${BACKGROUNDS[s.founder.bg].t} · ${pct(S.stake(), 0)} компанії</small></div></div>
     <button role="menuitem" data-act="openFile">${icon('open', 16)} Відкрити гру з файлу</button>
     <button role="menuitem" data-act="go" data-to="report">${icon('award', 16)} Підсумковий звіт</button>
-    ${deckReady() ? `<button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію (.zip)</button>` : ''}
+    ${!teacher && deckReady() ? `<button role="menuitem" data-act="deck">${icon('download', 16)} Завантажити презентацію (.zip)</button>` : ''}
     ${!simOn(S) && stageInfo(S).allDone ? `<button role="menuitem" data-act="startSim">${icon('rocket', 16)} Запустити симуляцію</button>` : ''}
     ${simOn(S) && !s.over ? `<button role="menuitem" data-act="stopSim">${icon('flag', 16)} Завершити симуляцію</button>` : ''}
     <button role="menuitem" data-act="go" data-to="help">${icon('book', 16)} Довідник і словник</button>
     <button role="menuitem" data-act="simple" aria-pressed="${isSimple(S)}">${icon(isSimple(S) ? 'check' : 'wrench', 16)} ${isSimple(S) ? 'Простий режим увімкнено' : 'Увімкнути простий режим'}</button>
     <button role="menuitem" data-act="newGame">${icon('refresh', 16)} Нова гра</button>
     <small class="ver">Версія гри 28.11.2026 · режим: ${simOn(S) ? 'симуляція' : 'підготовка'}</small>
-    <small class="${s.flags.fileWeek != null ? '' : 'warn'}">${s.flags.fileWeek != null ? `У файл збережено на тижні ${s.flags.fileWeek + 1}` : 'Гру ще не зберігали у файл'}</small></div>`;
+    ${teacher ? '<small>Режим викладача · Без збереження</small>' : `<small class="${s.flags.fileWeek != null ? '' : 'warn'}">${s.flags.fileWeek != null ? `У файл збережено на тижні ${s.flags.fileWeek + 1}` : 'Гру ще не зберігали у файл'}</small>`}</div>`;
 }
 const closeMore = () => { if (ui.more) { ui.more = false; topbar(); } };
 // тонка смужка поточного етапу: на головній замість неї весь маршрут, на сторінках вправ — кнопка «До етапу»
@@ -293,7 +305,7 @@ function render() {
   $('.app').inert = !!document.querySelector('.wizard');
   document.body.classList.toggle('simple', isSimple(S));
   const info = syncStage(S), fk = focusKey(document.activeElement);
-  setTimeout(() => { if (S) celebrate(info); }, 0);
+  if (!teacher) setTimeout(() => { if (S) celebrate(info); }, 0);
   // повідомлення про місію з паузою, щоб не затьмарити повідомлення про саму дію
   if (simOn(S)) { const nd = newlyDone(S); if (nd.length) { nd.forEach((m, i) => setTimeout(() => toast('Місія виконана: ' + m.t, 'good'), 1700 * (i + 1))); cityCelebrate(); save(); } }
   for (const part of [theme, topbar, () => road(info), () => tabs(info)]) { try { part(); } catch (e) { console.error(e); } }
@@ -308,6 +320,10 @@ function render() {
   const panelKey = previous?.closest('.cb')?.getAttribute('aria-label');
   const panelScroll = previous?.scrollTop || 0;
   setHtml($('#main'), `${ui.view === 'dash' ? '' : `<header class="pg-h"><h1>${icon(V.icon, 24)} ${V.t}</h1>${S.s.over ? `<span class="chip bad">Гру завершено</span>` : ''}</header>${hint}`}${body}`);
+  if (teacher) {
+    if (ui.view === 'help') $('#main [data-act="saveFile"]')?.closest('section')?.remove();
+    $$('#main [data-act="saveFile"],#main [data-act="print"],#main [data-do="dlSvg"],#main [data-do="dlPng"]').forEach(el=>el.remove());
+  }
   lvPaint();
   const panel = document.querySelector('.lv-pop .cb-b');
   if (panel) {
@@ -355,13 +371,14 @@ async function endWeek() {
   render();
 }
 // сам перехід на наступний тиждень: години, резервна копія, розрахунок, цілі, збереження (без вікон)
-function weekCore() {
+function weekCore(automatic = false) {
+  if (teacher && !automatic) teacherNotes = [];
   const s = S.s;
   // Поважаємо вибір у штабі до кінця поточного тижня.
   if (s.flags.cityHours !== s.week) {
     for (const [k, v] of Object.entries(suggestHours(S, stageInfo(S).cur))) S.setHours(k, v);
   }
-  try { const cur = localStorage.getItem(KEY); if (cur && !stale) localStorage.setItem(BAK_KEY, cur); } catch { /* немає місця: резервна копія не обов'язкова */ } // копія на початок тижня: її можна відновити, якщо щось зламається
+  if (!teacher) try { const cur = localStorage.getItem(KEY); if (cur && !stale) localStorage.setItem(BAK_KEY, cur); } catch { /* немає місця: резервна копія не обов'язкова */ } // копія на початок тижня: її можна відновити, якщо щось зламається
   const rep = S.endWeek(s.flags.format === 'physical' ? physicalWeek : undefined);
   const gs = goalNow(S);
   if (gs && !gs.g.done && gs.status === 'done') { gs.g.done = true; S.mail({ from: 'Наставниця Ірина', kind: 'mentor', title: 'Ціль досягнуто!', body: `Ви досягли своєї SMART-цілі: ${gs.g.text}. Саме так працюють вимірні цілі: їх видно, і ними можна пишатися. Поставте нову, трохи амбітнішу.` }); toast('SMART-ціль досягнуто!', 'good'); }
@@ -376,13 +393,14 @@ let lvTimer = null, lvBusy = false;
 const LV = () => liveState(ui);
 function timeControls() {
   const L = LV(), run = L.run !== 'pause', over = !!S.s.over;
+  if (teacher && L.kind === 'teacher') return '<button class="btn" data-act="liveToggle">Пауза</button>';
   const b = (on, act, ic, label, extra = '') => `<button class="btn sp ${on ? 'on' : ''}" data-act="${act}" ${extra} ${over ? 'disabled' : ''}>${icon(ic, 16)}<span>${label}</span></button>`;
   return `<div class="speed" role="group" aria-label="Керування часом">${b(L.kind === 'play', 'liveToggle', run ? 'pause' : 'play', run ? 'Пауза' : 'Грати', `aria-pressed="${run}"`)}${b(L.kind === 'day', 'liveFf', 'next', 'День', 'data-n="day"')}<button class="btn sp end-week ${S.s.flags.weekDone ? '' : 'pulse'} ${L.kind === 'week' ? 'on' : ''}" data-act="endWeek" title="Перемотати до кінця тижня: гра порахує клієнтів і гроші й покаже підсумок" ${over ? 'disabled' : ''}>${icon('fast', 16)}<span>Тиждень</span></button>${b(L.kind === 'month', 'liveFf', 'skip', 'Місяць', 'data-n="month"')}</div>`;
 }
 document.addEventListener('city-build', e => { if (!S || !e.detail) return; const d = e.detail, r = buildAt(S, d.k, d.i, d.j); toast(r.msg, r.ok ? 'good' : 'bad'); if (r.ok) { save(); render(); } });
-document.addEventListener('city-go', e => { if (!S) return; const d = e.detail, L = LV(), k = typeof d === 'object' && d ? d.k : d || ''; if (!k && !L.panel) return; L.panel = k; if (typeof d === 'object' && d && d.x != null) L.pos = { x: d.x, y: d.y }; render(); });
+document.addEventListener('city-go', e => { if (!S) return; if (teacher && LV().kind === 'teacher') lvStop(); const d = e.detail, L = LV(), k = typeof d === 'object' && d ? d.k : d || ''; if (!k && !L.panel) return; L.panel = k; if (typeof d === 'object' && d && d.x != null) L.pos = { x: d.x, y: d.y }; render(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S && ui.live && (ui.live.tool || ui.live.panel) && !document.querySelector('.md-back')) { if (ui.live.tool) ui.live.tool = ''; else ui.live.panel = ''; render(); } });
-const lvPaint = () => { const root = document.querySelector('.lv'); if (root && S) paintLive(root, S, LV()); };
+const lvPaint = () => { const root = document.querySelector('.lv'); if (root && S) { paintLive(root, S, LV()); if (teacher && LV().kind === 'teacher') root.querySelector('#lv-run').textContent = 'Автопілот'; } };
 function lvReset() { clearInterval(lvTimer); lvTimer = null; lvBusy = false; }
 function lvStop(note = '', go = '') { clearInterval(lvTimer); lvTimer = null; const L = LV(); L.run = 'pause'; L.kind = ''; L.left = 0; L.note = note; L.noteGo = go; if (go === 'inbox' && pendingLetters(S).length) { L.panel = 'hq'; render(); lvPaint(); } else lvPaint(); topbar(); } // лист, що чекає рішення: одразу відкриваємо штаб з картками вибору
 function lvRun(kind, ticks, ms) {
@@ -405,6 +423,7 @@ function lvStopReason(L) {
 }
 async function lvWeekEnd(L) {
   if (S.s.over) { lvStop(); ending(); return false; }
+  if (teacher && L.kind === 'teacher') { autoWeek(); return false; }
   const manual = L.kind === 'week' || L.kind === 'day', w0 = S.s.week;
   if (!manual && pendingLetters(S).length) { lvStop('Час зупинено: лист чекає вашого рішення.', 'inbox'); return false; }
   if (manual) { await endWeek(); if (S.s.week === w0) { lvStop(); return false; } }
@@ -552,7 +571,7 @@ function weekModal(rep) {
     ${rep.notes.length ? `<details class="city-report"><summary>Поради й пояснення · ${rep.notes.length}</summary>${rep.notes.map(n => `<p class="note warn">${icon('info', 16)} ${esc(n)}</p>`).join('')}</details>` : ''}
     ${rep.events.filter(e => !letter || e.mail !== letter.id).map(e => `<p class="note">${icon('mail', 16)} <b>${esc(e.t)}</b> — ${esc(e.d)}</p>`).join('')}
     ${rep.broke ? `<p class="note bad">${icon('alert', 16)} Гроші закінчилися! Є 2 тижні, щоб урятувати компанію — подивіться пошту.</p>` : ''}
-    ${!rep.over && s.week - (s.flags.fileWeek ?? -1) >= 8 ? `<p class="note">${icon('save', 16)} <span>Ви давно не зберігали гру у файл. <button class="link" data-act="saveFile">Зберегти зараз</button></span></p>` : ''}
+    ${!teacher && !rep.over && s.week - (s.flags.fileWeek ?? -1) >= 8 ? `<p class="note">${icon('save', 16)} <span>Ви давно не зберігали гру у файл. <button class="link" data-act="saveFile">Зберегти зараз</button></span></p>` : ''}
     ${rep.ach.length ? `<div class="wk-ach">${rep.ach.map(k => `<div class="ach on">${icon('star', 18)}<span><b>${esc(ACHIEVEMENTS[k].t)}</b><small>${esc(ACHIEVEMENTS[k].d)}</small></span></div>`).join('')}</div>` : ''}
     <div class="city-footer"><button class="btn primary" data-md-close ${letter ? 'data-act="replyNow"' : ''} autofocus>${rep.over ? 'Підсумки' : letter ? 'Вибрати відповідь' : `До міста · тиждень ${s.week + 1}`} ${icon('right', 16)}</button></div>`;
   modal({ title: `Тиждень ${rep.week + 1} завершено`, cls: 'week', html, onClose: () => { if (rep.over || S.s.over) ending(); } });
@@ -560,6 +579,7 @@ function weekModal(rep) {
 // презентація «Мій шлях» з'являється, коли пройдено всі десять етапів (або гру завершено)
 function deckReady() { return !!S.s.over || stageInfo(S).allDone; }
 async function downloadDeck(btn, archive = false) {
+  if (teacher) return;
   if (!deckReady()) { toast('Презентація буде доступна, коли ви пройдете всі десять етапів.', 'bad'); return; }
   if (btn) btn.disabled = true;
   try {
@@ -582,6 +602,7 @@ function ending() {
     onOpen: api => { setTimeout(() => { const b = api.el.querySelector('.md-b'); if (b) b.scrollTop = 0; }, 60); api.el.addEventListener('click', async e => {
       const b = e.target.closest('[data-act-end]'); if (!b) return;
       const k = b.dataset.actEnd;
+      if (teacher && ['file','deck','image'].includes(k)) return;
       if (k === 'file') { saveFile(); return; }
       if (k === 'deck') { await downloadDeck(b); return; }
       if (k === 'image') {
@@ -622,7 +643,64 @@ function startSim() {
 }
 
 /* ═════════ майстер старту ═════════ */
+function teachGame(game,format,report=false) {
+  lvReset();
+  S = game;
+  // У старих файлах частина полів плану містила один рядок замість списку.
+  for (const key of ['solution','channels','metrics']) {
+    const v = S.s.canvas[key];
+    if (v && !Array.isArray(v)) S.s.canvas[key] = [v];
+  }
+  window.Startup.S = S;
+  teacherNotes = [];
+  for (const k of Object.keys(ui)) delete ui[k];
+  ui.view = report ? 'report' : 'dash';
+  Object.assign(S.s.flags,{simStarted:true,format:format || (S.I.kind==='hardware'?'physical':'online'),st9:STAGES.length-1});
+  document.querySelector('.teacher-start')?.remove();
+  $('.app').hidden = false;
+  render();
+  scrollTo(0,0);
+}
+
+function autoWeek() {
+  try {
+    teacherNotes = teacher.plan(S);
+    LV().tick = 0;
+    weekCore(true);
+    render();
+    if (S.s.over) { lvStop(); ending(); }
+  } catch (err) { lvStop(); reportError(err); }
+}
+
+function autoPlay(step) {
+  if (lvTimer) lvStop();
+  if (S.s.over) return;
+  ui.more = false;
+  ui.view = 'dash';
+  LV().panel = LV().tool = '';
+  LV().bOpen = false;
+  LV().note = '';
+  S.s.flags.weekDone = true;
+  if (!step) lvRun('teacher',Infinity,300);
+  autoWeek();
+}
+
 function startWizard() {
+  if (teacher) {
+    lvReset();
+    for (const key of Object.keys(ui)) delete ui[key];
+    for (const id of ['top','tabs','road','main','coach']) setHtml($('#'+id),'');
+    S = window.Startup.S = null;
+    $('.app').hidden = true;
+    const page = h(teacher.welcome());
+    document.body.appendChild(page);
+    page.addEventListener('click',e=>{
+      const format = e.target.closest('[data-demo]')?.dataset.demo;
+      if (format) { teachGame(teacher.demo(format),format); autoPlay(false); }
+    });
+    scrollTo(0,0);
+    return;
+  }
   const blankFeat = (core = false) => ({ name: '', desc: '', size: 'm', core, segs: [0] });
   const w = { step: 0, simple: true, idea: 'homework', name: '', group: '', bg: 'dev', company: '', color: IDEAS.homework.color, sym: 'spark', fff: false,
     c: { name: '', kind: 'app', scope: 'country', pitch: '', problem: '', unitCost: 400, batchMin: 20, leadTime: 1, segments: [{ name: '', arch: 'teens', size: '', price: '' }, { name: '', arch: 'parents', size: '', price: '' }], features: [blankFeat(true), blankFeat(), blankFeat()], competitors: [{ name: '', price: '', weak: '', segs: [0] }] } };
@@ -762,6 +840,15 @@ document.addEventListener('click', e => {
   if (a.dataset.act === 'openFile') return openFile();
   if (!S) return;
   const k = a.dataset.act;
+  if (teacher) {
+    if (['saveFile','deck','print'].includes(k) || ['dlSvg','dlPng'].includes(a.dataset.do)) return;
+    if (k === 'autoPlay') return LV().kind === 'teacher' ? lvStop() : autoPlay(false);
+    if (k === 'autoStep') return autoPlay(true);
+    if (LV().kind === 'teacher') {
+      lvStop();
+      if (k === 'liveToggle') return;
+    }
+  }
   if (k === 'endWeek') return liveFf('week');
   if (k === 'liveFf') return liveFf(a.dataset.n);
   if (k === 'liveToggle') { if (LV().run !== 'pause') return lvStop(); if (!lvCan()) return; S.s.flags.weekDone = true; return lvRun('play', Infinity, 1200); }
@@ -787,7 +874,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (!el || !S) return; const fn = INS[el.dataset.in]; if (fn && (el.type === 'range' || el.tagName === 'TEXTAREA' || el.type === 'text' || el.type === 'search' || !el.type || el.type === 'number')) fn(C, el, e); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-in]'); if (!el || !S) return; const fn = INS[el.dataset.in]; if (!fn) return; if (el.type === 'range') { save(); render(); return; } if (el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT') fn(C, el, e); else if (el.tagName === 'TEXTAREA' || el.type === 'text') { save(); } });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeMore();
+  if (e.key === 'Escape') { closeMore(); if (teacher && S && LV().kind === 'teacher') lvStop(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (S && !document.querySelector('.wizard')) saveFile(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); openFile(); }
 });
@@ -802,6 +889,7 @@ function reportError(err) {
   console.error(err);
   if (Date.now() - lastErr < 4000) return; // не засипаємо повідомленнями
   lastErr = Date.now();
+  if (teacher) { if (lvTimer) lvStop(); return toast('Помилка демонстрації. Спробуйте відкрити файл повторно.', 'bad'); }
   toast('Щось пішло не так. Прогрес збережено, можна продовжити. Якщо повторюється, збережіть гру у файл.', 'bad');
 }
 addEventListener('error', e => reportError(e.error || e.message));
@@ -811,7 +899,7 @@ addEventListener('unhandledrejection', e => reportError(e.reason));
 /* ═════════ дві вкладки з однією грою ═════════
    Якщо збереження змінила інша вкладка, ця більше не пише в сховище, доки учень не обере: узяти зміни звідти чи лишитися тут. */
 addEventListener('storage', e => {
-  if (e.key !== KEY || e.storageArea !== localStorage || stale || !S) return;
+  if (teacher || e.key !== KEY || e.storageArea !== localStorage || stale || !S) return;
   stale = true;
   const bar = h(`<div class="stale-bar" role="alertdialog" aria-label="Гра відкрита у двох вкладках"><p><b>Гра змінилася в іншій вкладці.</b> Щоб не затерти прогрес, ця вкладка поки не зберігає.</p><div class="row gap wrap"><button class="btn primary" data-stale="reload">Узяти зміни з іншої вкладки</button><button class="btn" data-stale="keep">Лишитися тут і перезаписати</button></div></div>`);
   document.body.appendChild(bar);
