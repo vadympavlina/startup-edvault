@@ -195,7 +195,7 @@ export class Sim {
   caps() {
     const h = this.hoursNow(), sk = this.fSkill(), e = this.energyF();
     const debt = 1 - clamp(this.s.product.debt / 160, 0, .6);
-    const dev = (h.product / 10 * sk.dev * (this.s.founder.bg === 'design' ? .6 : 1) * e + this.out('dev') * 2.3) * debt * this.retroSpeed();
+    const dev = (h.product / 10 * sk.dev * (this.s.founder.bg === 'design' ? .6 : 1) * e + this.out('dev') * 2.3) * debt * this.retroSpeed() * 1.25;
     const design = h.product / 10 * (this.s.founder.bg === 'design' ? 2.2 : .4) * e + this.out('design') * 2;
     const content = h.content * sk.mkt / 2 * e + this.out('mkt') * 14 + this.flContent();
     const sales = h.sales * sk.sales / 2 * e + this.out('sales') * 16;
@@ -209,7 +209,7 @@ export class Sim {
   burnWeekly() { const h = this.s.history.slice(-4); return h.length ? sum(h.map(x => x.cost - x.rev)) / h.length : this.fixedCosts(); }
   lastRev() { return this.s.history.at(-1)?.rev || 0; }
   lastCost() { return this.s.history.at(-1)?.cost || this.fixedCosts(); }
-  fixedCosts() { return sum(this.s.team.map(m => m.salary)) / W2M + 900 + (this.s.company.form === 'fop' ? 1300 / W2M : this.s.company.form === 'tov' ? 6000 / W2M : 0); }
+  fixedCosts() { return sum(this.s.team.map(m => m.salary)) / W2M + 700 + (this.s.company.form === 'fop' ? 1300 / W2M : this.s.company.form === 'tov' ? 6000 / W2M : 0); }
   runwayWeeks() {
     const burn = this.burnWeekly();
     return burn <= 0 ? Infinity : this.s.cash / burn;
@@ -618,7 +618,7 @@ export class Sim {
       const store = this.payOf(k).visits && s.product.launched ? this.payOf(k).visits : 1;
       const sat = this.saturation(k);
       const V = sum(Object.values(visits[k])) * sea * accel * (k === tg ? this.promoVisits() : 1) * store * sat;
-      const boost = this.trustM(k) * this.flSignup(), pc = this.promoConv() * this.payOk(k);
+      const boost = 1.12 * this.trustM(k) * this.flSignup(), pc = this.promoConv() * this.payOk(k);
       // A/B-тест лендінгу ділить цільовий трафік навпіл
       let lm = this.landingM();
       if (k === tg && s.landing.test) {
@@ -700,12 +700,12 @@ export class Sim {
 
     /* витрати */
     const active = this.activeUsers();
-    const servers = 500 + active * (this.hasFlag('infra') ? .3 : .65) + (I.kind === 'hardware' ? active * .2 : 0);
+    const servers = 400 + active * (this.hasFlag('infra') ? .3 : .65) + (I.kind === 'hardware' ? active * .2 : 0);
     const salaries = sum(s.team.map(m => m.salary)) / W2M;
     const refCost = Math.round(refPaid * s.mkt.referral); mkSpend.referral = refCost;
     const mkt = mkSpend.ads + mkSpend.bloggers + mkSpend.events + refCost;
     const formFee = s.company.form === 'fop' ? 1300 / W2M : s.company.form === 'tov' ? 6000 / W2M : 0;
-    const tools = 400 + s.team.length * 150 + s.week * 25; // накладні витрати (оренда, бухгалтер, зв'язок) ростуть: пасивна компанія з часом збанкрутує
+    const tools = 300 + s.team.length * 150 + s.week * 25; // накладні витрати (оренда, бухгалтер, зв'язок) ростуть: пасивна компанія з часом збанкрутує
     let tax = 0;
     if (s.company.form === 'fop') tax = revenue * .05;
     const pre = revenue - (servers + salaries + mkt + formFee + tools + cogs);
