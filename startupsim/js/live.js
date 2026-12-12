@@ -6,7 +6,7 @@ import { money, num, sum, WEEKS, PILOT_WEEKS, PILOT_PROFIT } from './sim.js';
 import { cityMarkup, paintCity } from './city.js';
 import { buildingPanel } from './bpanel.js';
 import { BUILD, buildTypes, buildCost, builds, MAX_LVL, phys, ownStock } from './physical.js';
-import { adventure, missionsCard } from './missions.js';
+import { adventure, missionsCard, weeklyBonuses } from './missions.js';
 
 export const TICKS = 14;   // півдня на тиждень: ранок і вечір кожного з семи днів
 const DAYS = ['Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота', 'Неділя'];
@@ -46,7 +46,7 @@ const BICON = {
 // панель будівництва під картою міста (лише фізичний формат): тут вибирають, що ставити
 function buildBar(S, L) {
   const have = builds(S).items.length, tool = L.tool || '';
-  return `<section class="bb" aria-label="Будівництво міста"><header class="bb-h"><b>Будівництво</b><span>${tool ? `Клацніть по вільній ділянці на карті. Esc скасовує.` : 'Оберіть споруду, потім клацніть по ділянці. Місце вирішує, чи вона окупиться.'}</span>
+  return `<section class="bb" aria-label="Будівництво міста"><header class="bb-h"><b>Будівництво</b><span>${tool ? `Натисніть на вільну ділянку або скористайтеся кнопкою під картками.` : 'Виберіть споруду, а потім вільну ділянку. Темніший помаранчевий колір на карті означає вищий попит.'}</span>
     <button type="button" class="btn sm bb-heat" data-act="bHeat" aria-pressed="${!!L.heat}">Карта попиту</button></header>
     <div class="bb-c" role="group" aria-label="Споруди">${buildTypes(S).map(k => { const c = buildCost(S, k), can = S.s.cash >= c; return `<button type="button" class="bb-i${tool === k ? ' on' : ''}" data-act="bTool" data-k="${k}" aria-pressed="${tool === k}" ${can || tool === k ? '' : 'disabled'}><span class="bb-ic">${BICON[k]}</span><b>${esc(BUILD[k].t)}</b><small>${esc(BUILD[k].d)}</small><em>${money(c)}</em></button>`; }).join('')}</div>
     ${tool ? `<div class="bb-a"><button type="button" class="btn sm" data-act="bBest">Поставити на найкращу ділянку</button><button type="button" class="btn sm" data-act="bTool" data-k="${tool}">Скасувати</button></div>` : ''}
@@ -142,7 +142,7 @@ function nextMove(S) {
     action = 'replyNow'; label = 'Вибрати відповідь';
   } else if (s.flags.pilotStart == null && !s.product.launched) {
     title = shop ? 'Відкрийте свій магазин' : 'Запустіть перший продукт';
-    text = 'Перший замовник допоможе зі стартом без витрат. Прибуток від ' + money(PILOT_PROFIT) + ' щотижня протягом перших ' + Math.min(PILOT_WEEKS, WEEKS - s.week) + ' тиж.';
+    text = 'Старт без витрат. Від ' + money(PILOT_PROFIT) + ' прибутку на тиждень. Тривалість — ' + Math.min(PILOT_WEEKS, WEEKS - s.week) + ' тиж.';
     action = 'startPilot'; label = 'Прийняти замовлення';
   } else if (s.company.form === 'none' && s.product.launched && (s.flags.pilotStart == null || s.flags.pilotStart < s.week)) {
     title = 'Час приймати оплату від клієнтів'; text = 'У грі реєстрація безкоштовна. Далі ФОП сплачує 5% доходу та 1 300 ₴ на місяць.';
@@ -155,7 +155,7 @@ function nextMove(S) {
     action = 'bp'; label = 'Відкрити склад';
   }
   const build = s.product.launched && Object.keys(S.I.features).some(id => !S.has(id) && !s.product.queue.includes(id));
-  return `<div class="city-strip"><section class="city-move"><div><small>Наступний крок</small><h2>${esc(title)}</h2><p>${esc(text)}</p></div>
+  return `<div class="city-strip"><section class="city-move"><div><small>${icon('compass',16)} Наступний крок</small><h2>${esc(title)}</h2><p>${esc(text)}</p></div>
     <div class="move-actions"><button type="button" class="btn primary" data-act="${action}" ${action === 'bp' ? 'data-k="srv"' : ''}>${label} ${icon('right',16)}</button>
     ${build && !letter ? `<button type="button" class="btn" data-act="pickUpgrade">+ Покращити продукт</button>` : ''}</div></section>
     ${story ? `<button type="button" class="story-tile" data-act="openStory"><span aria-hidden="true">${story.symbol}</span><span><small>${story.picked ? '✓ Подарунок отримано' : 'Пригода тижня'}</small><b>${story.title}</b><span>${story.picked ? esc(story.picked.effect) : 'Вибрати подарунок →'}</span></span></button>` : ''}</div>`;
@@ -168,22 +168,63 @@ function guideDetails(S) {
   return help ? `<details class="city-help"><summary>Як налаштувати продажі самостійно</summary><div class="quest-tips">${help}</div></details>` : '';
 }
 
+function cityStats(S) {
+  const s = S.s, history = s.history.slice(-8), last = history.at(-1);
+  const diff = last ? last.rev - last.cost : 0;
+  const rw = S.runwayWeeks(), fc = forecast(S, 4);
+  function stat(symbol, title, value, sub, get) {
+    const values = get ? history.map(get).filter(Number.isFinite) : [];
+    const min = Math.min(...values), span = Math.max(...values) - min;
+    const points = values.map((v,i) => [i * 80 / (values.length - 1 || 1), span ? 24 - (v-min)*20/span : 14].join(',')).join(' ');
+    const line = values.length > 1 ? `<svg class="lv-trend" viewBox="-2 0 84 28" aria-hidden="true"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>` : '';
+    return `<div class="kpi"><span class="kpi-l">${icon(symbol,17)} ${title}</span><b>${value}</b><small>${sub}</small>${line}</div>`;
+  }
+  return `<section class="kpis" aria-label="Показники бізнесу">
+    ${stat('wallet','Гроші',money(s.cash),last ? 'Після тижня ' + (last.week + 1) : 'Стартові кошти',w => w.cash)}
+    ${stat('users',s.flags.format === 'physical' ? 'Покупці' : 'Клієнти',num(S.activeUsers()),'Платять ' + num(S.paidUsers()),w => w.users)}
+    ${stat('coins','Виручка',money(last?.rev || 0),last ? 'За останній тиждень' : 'Очікуємо на продажі',w => w.rev)}
+    ${stat('trend',diff < 0 ? 'До окупності' : 'Прибуток',money(Math.abs(diff)),last ? 'За останній тиждень' : 'Після першого тижня',w => w.rev-w.cost)}
+    <div class="lv-outlook">${icon('clock',16)} <span>${rw === Infinity ? 'Кошти не зменшуються' : 'Грошей вистачить приблизно на ' + (rw > 104 ? '2+ роки' : Math.max(0,Math.floor(rw)) + ' тиж.')} · Прогноз на місяць — ${money(fc.cash)}</span></div>
+  </section>`;
+}
+
 export function liveHome(S, ui) {
-  const s = S.s, L = liveState(ui), rw = S.runwayWeeks(), h = s.history, last = h.at(-1), prev = h.at(-2), fc = forecast(S, 4);
-  const net = last && prev ? last.cash - prev.cash : 0;
-  return `<section class="lv" aria-label="Живий офіс компанії">
-    ${nextMove(S)}
+  const s = S.s, L = liveState(ui), last = s.history.at(-1), physical = s.flags.format === 'physical';
+  return `<section class="lv" aria-label="Живий офіс компанії" data-format="${physical ? 'physical' : 'online'}">
     ${adventure(S)}
-    ${last?.grant ? `<p class="lv-warn">🌈 Місто дало вам ще одну спробу та ${money(last.grant)}. Спробуйте зменшити витрати або влаштувати фестиваль.</p>` : ''}
-    ${guideDetails(S)}
-    <div class="lv-grid"><div class="lv-col"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off" title="Перемотування зупиниться саме, якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили."><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p>${L.panel ? popCard(S, L) : ''}${S.s.flags.format === 'physical' ? `<button type="button" class="lv-bld" data-act="bToggle" aria-pressed="${!!(L.bOpen || L.tool)}">${icon('building', 16)} Будівництво</button>` : ''}</div>${S.s.flags.format === 'physical' && (L.bOpen || L.tool) ? buildBar(S, L) : ''}</div>
-      ${`<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
-    ${s.over ? '' : `<div class="quest-safety"><span>${s.flags.classic ? 'Класична гра. Коли кошти закінчаться, у вас буде два тижні на відновлення.' : '🛟 Другий шанс. Якщо кошти закінчаться, місто допоможе й ви зможете грати далі.'}</span><button class="btn sm" data-act="citySafety">${s.flags.classic ? 'Увімкнути допомогу' : 'Грати без допомоги'}</button></div>`}
     <div id="lv-note" role="status" aria-live="polite"></div>
-    <div class="kpis"><div class="kpi"><span class="kpi-l">Гроші</span><b>${money(s.cash)}</b><small>${last && prev ? (net >= 0 ? '+' : '−') + money(Math.abs(Math.round(net / 7))).replace(' ₴', '') + ' ₴ за день' : 'на рахунку зараз'}</small></div>
-      <div class="kpi"><span class="kpi-l">${s.flags.format === 'physical' ? 'Покупці' : 'Клієнти'}</span><b>${num(S.activeUsers())}</b><small>платять: ${num(S.paidUsers())}</small></div>
-      <div class="kpi"><span class="kpi-l">Виручка за тиждень</span><b>${money(last?.rev || 0)}</b><small>${prev ? 'минулого: ' + money(prev.rev) : 'ще немає даних'}</small></div>
-      <div class="kpi ${rw < 8 ? 'bad' : rw < 16 ? 'warn' : ''}"><span class="kpi-l">Вистачить грошей на</span><b>${rw === Infinity ? 'заробляємо' : rw > 104 ? '2+ роки' : Math.max(0, Math.floor(rw)) + ' тиж.'}</b><small>через місяць близько ${money(fc.cash)}</small></div></div></section>`;
+    ${last?.grant ? `<p class="lv-warn">🌈 Місто дало вам ще одну спробу та ${money(last.grant)}. Спробуйте зменшити витрати або влаштувати фестиваль.</p>` : ''}
+    <div class="lv-grid">
+      <div class="lv-col">
+        <div class="lv-stage">
+          <div class="city-clock">
+            <div class="lv-hud" aria-live="off" title="Перемотування зупиниться саме, якщо прийде лист, що чекає на рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили.">
+              <span class="city-week">Тиждень ${Math.min(s.week+1,WEEKS)}</span>
+              <span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span>
+              <i class="lv-wk" aria-hidden="true"><b id="lv-wkb"></b></i>
+              <span class="lv-run" id="lv-run">Пауза</span>
+            </div>
+            ${physical ? `<button type="button" class="lv-bld" data-act="bToggle" aria-pressed="${!!(L.bOpen || L.tool)}">${icon('building',16)} Будівництво</button>` : ''}
+          </div>
+          ${physical && (L.bOpen || L.tool) ? buildBar(S,L) : ''}
+          ${liveScene(S)}
+          ${L.panel ? popCard(S,L) : ''}
+        </div>
+      </div>
+      <aside class="lv-rail" aria-label="Дії цього тижня">
+        ${nextMove(S)}
+        ${weeklyBonuses(S)}
+        ${guideDetails(S)}
+      </aside>
+    </div>
+    ${cityStats(S)}
+    <div class="lv-review">
+      ${missionsCard(S)}
+      <aside class="lv-side lv-news"><header><h2>${icon('mail',18)} Новини міста</h2>
+        <button class="btn sm" data-act="go" data-to="inbox">До пошти ${icon('right',14)}</button></header>${feed(S)}</aside>
+    </div>
+    ${s.over ? '' : `<div class="quest-safety"><span>${s.flags.classic ? 'Класична гра. Коли кошти закінчаться, у вас буде два тижні на відновлення.' : '🛟 Другий шанс. Якщо кошти закінчаться, місто допоможе й ви зможете грати далі.'}</span><button class="btn sm" data-act="citySafety">${s.flags.classic ? 'Увімкнути допомогу' : 'Грати без допомоги'}</button></div>`}
+  </section>`;
 }
 
 // оновлення живих частин без перемальовування сцени (щоб не збивати анімацію)
@@ -194,6 +235,7 @@ export function paintLive(root, S, L) {
   const set = (id, t) => { const el = root.querySelector('#' + id); if (el) el.textContent = t; };
   set('lv-day', dayName(L.tick)); set('lv-clock', clockText(L.tick));
   set('lv-run', L.run === 'pause' ? 'Пауза' : L.kind === 'play' ? 'Іде час' : 'Перемотування');
+  const hud = root.querySelector('.lv-hud'); if (hud) hud.dataset.running = String(L.run !== 'pause');
   const wk = root.querySelector('#lv-wkb'); if (wk) wk.style.width = ((L.tick + 1) / TICKS * 100) + '%';
   const note = root.querySelector('#lv-note');
   if (note) { const html = L.note ? `<p class="lv-notep">${icon('alert', 18)}<span>${esc(L.note)}</span>${L.noteGo ? `<button class="btn sm" data-act="go" data-to="${esc(L.noteGo)}">Відкрити</button>` : ''}</p>` : ''; if (note._h !== html) { note.innerHTML = html; note._h = html; } }

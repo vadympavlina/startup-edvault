@@ -271,7 +271,7 @@ function tabs(info) {
     const open = isOpen(S, v, info), st = viewStage(v);
     return `<button class="st-it ${ui.view === v ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'go' : 'locked'}" data-to="${v}" ${ui.view === v ? 'aria-current="page"' : ''} ${open ? '' : `title="Знадобиться на етапі ${st + 1} «${esc(STAGES[st].t)}»"`}>${icon(open ? VIEWS[v].icon : 'lock', 15)}<span>${VIEWS[v].t}</span>${v === 'product' && S.canLaunch() ? '<span class="badge dot"></span>' : ''}</button>`;
   }).join('')}</div>` : '';
-  setHtml($('#tabs'), `<div class="navtabs-in">${TABS.map(([k, t, ic, views]) => `<button class="tab ${cur?.[0] === k ? 'on' : ''}" data-act="tab" data-k="${k}" ${cur?.[0] === k ? 'aria-current="page"' : ''}>${icon(ic, 18)}<span>${t}</span>${badge(k)}${k === 'mail' && unread ? `<span class="sr-only">, непрочитаних: ${unread}</span>` : ''}</button>`).join('')}</div>${sub}`);
+  setHtml($('#tabs'), `<div class="navtabs-in">${TABS.map(([k, t, ic, views]) => `<button class="tab ${cur?.[0] === k ? 'on' : ''}" data-act="tab" data-k="${k}" ${cur?.[0] === k ? 'aria-current="page"' : ''}>${icon(ic, 18)}<span>${k === 'market' ? 'Продукт<span class="tab-more"> і клієнти</span>' : t}</span>${badge(k)}${k === 'mail' && unread ? `<span class="sr-only">, непрочитаних: ${unread}</span>` : ''}</button>`).join('')}</div>${sub}`);
 }
 // коли пройдено етап, один раз вітаємо й показуємо, що відкрилося далі (старі збереження не вітаємо задним числом)
 let celebrating = false;

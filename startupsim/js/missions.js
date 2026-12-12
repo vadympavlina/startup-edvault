@@ -12,12 +12,12 @@ const NM = {
 const nm = S => NM[S.s.flags.format === 'physical' ? 'physical' : 'online'];
 // [id, назва, пояснення, прогрес: S => [поточне, ціль]]; назва й пояснення — рядки або функції від назв формату
 export const MISSIONS = [
-  ['launch', 'Запустіть продукт', N => `Клікніть на ${N.dev}, додайте ${N.imp} в чергу. Коли ${N.ready}, клікніть на ${N.app} і запустіть.`, S => [S.s.product.launched ? 1 : 0, 1]],
-  ['users10', N => `Перші 10 ${N.cust}`, N => `Клікніть на ${N.mkt} і задайте бюджет реклами, а в ${N.hq} залиште години на розмови з ${N.cust === 'клієнтів' ? 'клієнтами' : 'покупцями'}.`, S => [S.activeUsers(), 10]],
+  ['launch', 'Запустіть продукт', N => `Натисніть на ${N.dev}, додайте ${N.imp} в чергу. Коли ${N.ready}, натисніть на ${N.app} і запустіть.`, S => [S.s.product.launched ? 1 : 0, 1]],
+  ['users10', N => `Перші 10 ${N.cust}`, N => `Натисніть на ${N.mkt} і задайте бюджет реклами, а в ${N.hq} залиште години на розмови з ${N.cust === 'клієнтів' ? 'клієнтами' : 'покупцями'}.`, S => [S.activeUsers(), 10]],
   ['paid1', N => `Перший платний ${N.cust1}`, N => `Хтось має заплатити вам реальні гроші: потрібен ${N.open} і ціна в ${N.appIn}.`, S => [S.paidUsers(), 1]],
-  ['feat3', N => N.cust === 'клієнтів' ? 'Три функції в продукті' : 'Три покращення товару', N => `Клікніть на ${N.dev} й додайте ще ${N.imps} в чергу, а потім дочекайтесь їхньої готовності.`, S => [S.s.product.built.length, 3]],
-  ['ads', 'Запустіть рекламу', N => `Клікніть на ${N.mkt}: задайте бюджет реклами чи замовте допис у блогера.`, S => [((S.s.mkt.ads || 0) + (S.s.mkt.bloggers || 0)) > 0 ? 1 : 0, 1]],
-  ['team1', 'Перша людина в команді', N => `Клікніть на ${N.dev} чи ${N.mkt} і знайдіть кандидата в списку.`, S => [S.s.team.filter(m => !m.leaving).length, 1]],
+  ['feat3', N => N.cust === 'клієнтів' ? 'Три функції в продукті' : 'Три покращення товару', N => `Натисніть на ${N.dev} й додайте ще ${N.imps} в чергу, а потім дочекайтесь їхньої готовності.`, S => [S.s.product.built.length, 3]],
+  ['ads', 'Запустіть рекламу', N => `Натисніть на ${N.mkt}: задайте бюджет реклами чи замовте допис у блогера.`, S => [((S.s.mkt.ads || 0) + (S.s.mkt.bloggers || 0)) > 0 ? 1 : 0, 1]],
+  ['team1', 'Перша людина в команді', N => `Натисніть на ${N.dev} чи ${N.mkt} і знайдіть кандидата в списку.`, S => [S.s.team.filter(m => !m.leaving).length, 1]],
   ['users100', N => `100 ${N.cust}`, 'Продовжуйте розвивати продукт і рекламу.', S => [S.activeUsers(), 100]],
   ['profit', 'Прибутковий тиждень', 'Виручка за тиждень має перевищити витрати.', S => { const h = S.s.history.at(-1); return [h && h.rev > h.cost ? 1 : 0, 1]; }],
   ['nps30', N => N.cust === 'клієнтів' ? 'Клієнти вас люблять' : 'Покупці вас люблять', 'NPS від 30: якісний продукт і добра підтримка.', S => [Math.max(0, S.nps()), 30]],
@@ -44,7 +44,7 @@ export function newlyDone(S) {
 }
 export function missionsCard(S) {
   const all = missionState(S), open = all.filter(m => !m.was && !m.ok).slice(0, 3), n = all.filter(m => m.was || m.ok).length;
-  const row = m => `<li class="ms"><span class="ms-t"><b>${esc(m.t)}</b><small>${esc(m.d)}</small></span><span class="ms-b" role="meter" aria-valuemin="0" aria-valuemax="${m.g}" aria-valuenow="${m.c}" aria-label="${esc(m.t)}"><i style="width:${Math.round(m.c / m.g * 100)}%"></i></span><small class="ms-n">${m.g > 1 ? `${Math.round(m.c)} з ${m.g}` : m.c ? 'готово' : 'Спробуйте цього тижня'}</small></li>`;
+  const row = m => `<li class="ms"><span class="ms-t"><b>${esc(m.t)}</b><small>${esc(m.d)}</small></span><span class="ms-b" role="meter" aria-valuemin="0" aria-valuemax="${m.g}" aria-valuenow="${m.c}" aria-label="${esc(m.t)}"><i style="width:${Math.round(m.c / m.g * 100)}%"></i></span><small class="ms-n">${m.g > 1 ? `${Math.round(m.c)} з ${m.g}` : m.c ? 'готово' : 'Наступна ціль'}</small></li>`;
   return `<section class="lv-ms" aria-label="Місії"><h2>${icon('flag', 16)} Місії <span>${n} з ${all.length}</span></h2>${open.length ? `<ul>${open.map(row).join('')}</ul>` : `<p class="ms-all">${icon('award', 18)} Усі місії виконано. Ви збудували справжній бізнес.</p>`}</section>`;
 }
 
@@ -66,6 +66,16 @@ export function adventure(S) {
     const got = m.ok || m.was;
     return `<li class="${got ? 'won' : ''}"><span aria-hidden="true">${got ? stamps[i] : '☆'}</span>${esc(m.t)}<small>${got ? 'Здобуто' : esc(m.d)}</small></li>`;
   }).join('');
+  return `<section class="quest" aria-label="Розвиток міста">
+    <div class="quest-head"><div class="quest-level"><strong>${level + 1}</strong><div><small>Рівень міста</small><h2>${districts[level]}</h2>${level ? `<small>✓ ${unlocked.at(-1)}</small>` : ''}</div></div>
+    <div class="quest-road"><div aria-hidden="true">${districts.map((_, i) => `<i class="${i <= level ? 'lit' : ''}">★</i>`).join('')}</div><small>${next}</small></div>
+    <details><summary>${icon('award',17)} Відзнаки ${earned}/${all.length}</summary><ul>${badges}</ul></details></div>
+  </section>`;
+}
+
+export function weeklyBonuses(S) {
+  const s = S.s;
+  if (s.over) return '';
   const chosen = s.flags.boost?.week === s.week ? s.flags.boost.key : '';
   const boosts = [
     ['build', '🛠️', 'Майстерня', '+12 очок роботи'],
@@ -75,11 +85,5 @@ export function adventure(S) {
   const selection = boosts.map(([key, symbol, title, effect]) =>
     `<button type="button" data-act="pickBoost" data-k="${key}" aria-pressed="${key === chosen}"><span aria-hidden="true">${symbol}</span><b>${title}${chosen === key ? ' ✓' : ''}</b><small>${effect}</small></button>`
   ).join('');
-  return `<section class="quest" aria-label="Розвиток міста">
-    <div class="quest-head"><div class="quest-level"><strong>${level + 1}</strong><div><small>Рівень міста</small><h2>${districts[level]}</h2>${level ? `<small>✓ ${unlocked.at(-1)}</small>` : ''}</div></div>
-    <div class="quest-road"><div aria-hidden="true">${districts.map((_, i) => `<i class="${i <= level ? 'lit' : ''}">★</i>`).join('')}</div><small>${next}</small></div>
-    <details><summary>🏆 Мої відзнаки · ${earned}/${all.length}</summary><ul>${badges}</ul></details></div>
-    ${s.over ? '' : `<div class="quest-picks"><div><b>Бонус тижня</b><small>${chosen ? 'Можна змінити до кінця тижня' : 'Оберіть один безкоштовно'}</small></div>${selection}</div>`}
-  </section>`;
+  return `<div class="quest-picks"><div><b>Бонус тижня</b><small>${chosen ? 'Можна змінити цього тижня' : 'Оберіть один безкоштовно'}</small></div>${selection}</div>`;
 }
-

@@ -3,6 +3,7 @@
 // день змінюється ранком і вечором. Це лише картинка: рушій гри не змінюється, дані беруться зі стану.
 // Малює canvas; цикл анімації зупиняється сам, коли полотно зникає зі сторінки.
 import { cityProgress } from './missions.js';
+import { icon } from './icons.js';
 import { esc } from './ui.js';
 import { plural } from './sim.js';
 import { activeCrises, cityMood } from './crises.js';
@@ -66,6 +67,7 @@ export function cityPlan(S) {
 
 const C = { tool: '', heat: false, build: [], ht: null, htWhy: '', fmt: 'online', raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], cars: [], carAcc: 0, pend: false, crises: [], mood: '', rain: [], leave: [], leaveAcc: 0 };
 export function cityCelebrate() { // конфеті над містом: щойно виконана місія чи готова функція
+  if (C.reduce) return;
   for (let i = 0; i < 60; i++) pt({ type: 'conf', x: 120 + Math.random() * 720, y: -10, vx: (Math.random() - .5) * 60, vy: 60 + Math.random() * 120, g: 40, ttl: 2.4, col: ['#ff8fa3', '#6aa8ff', '#ffd34d', '#2fb97a', '#b79bff'][i % 5] });
   C.flash = 1;
 }
@@ -75,28 +77,32 @@ export function cityMarkup(S) {
   C.fmt = S.s.flags.format || 'online';
   const plan = cityPlan(S), people = 1 + S.s.team.filter(m => !m.leaving).length;
   const { level, unlocked, walkers, cars } = cityProgress(S);
+  const places = { hq:'building', app:ON()?'laptop':'tag', dev:ON()?'code':'wrench', srv:ON()?'cube':'box', mkt:'megaphone', sup:ON()?'headset':'fast', rival:'target' };
   const lab = `Рівень ${level+1}. ${unlocked.join(', ')} Місто компанії «${S.s.company.name}»: ${plan.map(p => SP(p.k).n.toLowerCase()).join(', ')}. У команді ${people} ${plural(people, 'людина', 'людини', 'людей')}.`;
   return `<canvas class="lv-scene lv-city" width="${W}" height="${H}" role="img" aria-label="${esc(lab)}" data-level="${level+1}" data-walkers="${walkers}" data-cars="${cars}" data-people="${people}" data-b="${plan.map(p => p.k).join(',')}"></canvas>
-    <ul class="sr-only" aria-label="Будівлі компанії">${plan.map(p => `<li><button type="button" data-act="bp" data-k="${p.k}">${esc(SP(p.k).n)}</button></li>`).join('')}</ul>`;
+    <ul class="sr-only lv-places" aria-label="Будівлі компанії">${plan.map(p => `<li><button type="button" data-act="bp" data-k="${p.k}" style="--place:${SP(p.k).c}">${icon(places[p.k],19)}<span>${esc(SP(p.k).n)}</span></button></li>`).join('')}</ul>`;
 }
 
 // підключає canvas до стану й запускає (або одноразово малює) сцену
 export function paintCity(root, S, L) {
   const cv = root.querySelector('canvas.lv-city'); if (!cv) return;
   C.progress = cityProgress(S); C.S = S; C.L = L; C.fmt = S.s.flags.format || 'online'; C.plan = cityPlan(S);
+  cv.parentElement.querySelectorAll('.lv-places button').forEach(button => button.setAttribute('aria-expanded',String(L.panel === button.dataset.k)));
   C.tool = !ON() && L.tool ? L.tool : ''; C.heat = !ON() && !!L.heat; C.build = ON() ? [] : builds(S).items; if (!C.tool) C.ht = null;
   const seen = C.seen.get(S.s) || (C.seen.set(S.s, new Set()), C.seen.get(S.s)), first = seen.size === 0;
   for (const p of C.plan) if (!seen.has(p.k)) { seen.add(p.k); tween.set(p.k, first ? -99 : C.t); }
   C.target = L.tick % 2 ? 19 : 10;
   C.reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (cv !== C.cv) { // нове полотно: прив'язуємо події
+    const scale = Math.min(1.5,Math.max(1, (cv.clientWidth || W) * (window.devicePixelRatio || 1) / W));
+    cv.width = Math.round(W*scale); cv.height = Math.round(H*scale);
     C.cv = cv; C.hov = null; C.tip = null;
     const stage = cv.parentElement; let tip = stage.querySelector('.lv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'lv-tip'; tip.hidden = true; stage.appendChild(tip); } C.tipEl = tip;
     cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.ht = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
-    cv.addEventListener('click', () => { if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov ? { k: C.hov, x: (C.mx - r.left) / r.width, y: (C.my - r.top) / r.height } : '' })); } });
+    cv.addEventListener('click', e => { onMove(e); if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov ? { k: C.hov, x: (C.mx - r.left) / r.width, y: (C.my - r.top) / r.height } : '' })); } });
     if (C.reduce) C.hour = C.target; // без плавної зміни дня й ночі
   }
-  if (C.reduce) { C.hour = C.target; draw(); return; }
+  if (C.reduce) { C.flash = 0; C.hour = C.target; draw(); return; }
   if (!C.raf) { C.last = performance.now(); C.raf = requestAnimationFrame(frame); }
 }
 
@@ -318,8 +324,8 @@ function building(b, grow, nf) {
   label(b, top[0], top[1] - (b.k === 'app' ? 46 : b.k === 'hq' ? 44 : b.k === 'mkt' ? 46 : 34), col);
 }
 function label(b, x, y, col) {
-  const sp = SP(b.k), lab = (b.k === 'hq' || b.k === 'rival') && b.lab ? (b.lab.length > 22 ? b.lab.slice(0, 21) + '…' : b.lab) : sp.n + (b.build ? ' (скоро)' : '');
-  cx.font = '600 11px system-ui, sans-serif'; const w = cx.measureText(lab).width + 16;
+  const sp = SP(b.k), lab = b.k === 'hq' && b.lab ? (b.lab.length > 17 ? b.lab.slice(0, 16) + '…' : b.lab) : sp.n + (b.build ? ' (скоро)' : '');
+  cx.font = '700 13px Rubik, system-ui, sans-serif'; const w = cx.measureText(lab).width + 16;
   cx.globalAlpha = C.hov === b.k ? 1 : .92; cx.fillStyle = ON() ? '#0e1733' : '#fff'; rr(x - w / 2, y - 10, w, 20, 10); cx.fill(); cx.strokeStyle = col || sp.c; cx.lineWidth = 1.6; cx.stroke(); cx.lineWidth = 1;
   cx.fillStyle = ON() ? '#eaf1ff' : '#1d2330'; cx.textAlign = 'center'; cx.fillText(lab, x, y + 4); cx.globalAlpha = 1;
   const cr = C.crises.find(c => c.at === b.k); if (cr) { const bx = x - w / 2 - 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = cr.tone === 'good' ? '#1f9d6a' : '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
@@ -447,7 +453,7 @@ function festivalBalloons() {
 
 function draw() {
   const cv = C.cv; if (!cv || !cv.isConnected) return;
-  cx = cv.getContext('2d'); const nf = ON() ? .95 : nfOf(C.hour), dk = ON() ? 0 : dusk(C.hour), plan = C.plan, S = C.S;
+  cx = cv.getContext('2d'); cx.setTransform(cv.width/W,0,0,cv.height/H,0,0); const nf = ON() ? .95 : nfOf(C.hour), dk = ON() ? 0 : dusk(C.hour), plan = C.plan, S = C.S;
   C.pend = S.s.inbox.some(m => m.choices && m.chosen == null && m.until === S.s.week); C.crises = activeCrises(S); C.mood = cityMood(S);
   sky(nf, dk);
   const { level } = C.progress;
@@ -539,7 +545,7 @@ function onMove(e) {
   if (C.tool && !ON()) {
     const gi = ((y - OY) / (TH / 2) + (x - OX) / (TW / 2)) / 2, gj = ((y - OY) / (TH / 2) - (x - OX) / (TW / 2)) / 2, i = Math.floor(gi), j = Math.floor(gj);
     C.ht = i >= 0 && j >= 0 && i < N && j < N ? [i, j] : null; C.htWhy = C.ht ? tileWhy(C.S, i, j) : 'Поза картою.'; C.hov = null; C.cv.style.cursor = C.ht ? (C.htWhy ? 'not-allowed' : 'copy') : '';
-    const tip = C.tipEl; if (tip) { if (C.ht) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (e.clientY - r.top + 16) + 'px'; tip.innerHTML = C.htWhy ? `<b>Тут не можна</b>${esc(C.htWhy)}` : `<b>${esc(BUILD[C.tool].t)}</b>Ціна ${Math.round(buildCost(C.S, C.tool)).toLocaleString('uk')} ₴. Попит тут ${Math.round(demandAt(i, j) * 100)}%.`; } else tip.hidden = true; }
+    const tip = C.tipEl; if (tip) { if (C.ht) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; tip.innerHTML = C.htWhy ? `<b>Тут не можна</b>${esc(C.htWhy)}` : `<b>${esc(BUILD[C.tool].t)}</b>Ціна ${Math.round(buildCost(C.S, C.tool)).toLocaleString('uk')} ₴. Попит тут ${Math.round(demandAt(i, j) * 100)}%.`; } else tip.hidden = true; }
     if (C.reduce) draw(); return;
   }
   let hit = null;
@@ -547,6 +553,6 @@ function onMove(e) {
   if (!hit) [...C.plan].sort((a, b) => SP(b.k).at[0] + SP(b.k).at[1] - SP(a.k).at[0] - SP(a.k).at[1]).forEach(b => { if (hit) return; const at = SP(b.k).at, g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = b.k; });
   C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
   const tip = C.tipEl; if (!tip) return;
-  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(SP(hit).n)}</b>${esc(SP(hit).d)}`; } else tip.hidden = true;
+  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(SP(hit).n)}</b>${esc(SP(hit).d)}`; } else tip.hidden = true;
   if (C.reduce) draw();
 }
