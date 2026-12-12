@@ -101,6 +101,7 @@ export function cityMarkup(S) {
 // підключає canvas до стану й запускає (або одноразово малює) сцену
 export function paintCity(root, S, L) {
   const cv = root.querySelector('canvas.lv-city'); if (!cv) return;
+  loadCity3D();
   C.progress = cityProgress(S); C.S = S; C.L = L; C.fmt = S.s.flags.format || 'online'; C.plan = cityPlan(S);
   cv.parentElement.querySelectorAll('.lv-places button').forEach(button => button.setAttribute('aria-expanded',String(L.panel === button.dataset.k)));
   C.tool = !ON() && L.tool ? L.tool : ''; C.heat = !ON() && !!L.heat; C.build = ON() ? [] : builds(S).items; if (!C.tool) C.ht = null;
@@ -344,7 +345,7 @@ function building(b, grow, nf) {
 function label(b, x, y, col) {
   const sp = SP(b.k), lab = b.k === 'rival' ? (b.owned ? '✓ ' : '') + b.lab : b.branch ? 'Магазин №'+b.branch : b.k === 'hq' && b.lab ? (b.lab.length > 17 ? b.lab.slice(0, 16) + '…' : b.lab) : sp.n + (b.build ? ' (скоро)' : '');
   cx.font = '700 13px Rubik, system-ui, sans-serif'; const w = cx.measureText(lab).width + 16;
-  if (b.branch || b.k === "app") b.labelBox = { x, y, half:w/2 };
+  if (C.cv.dataset.renderer==='three'|| b.branch || b.k === "app") b.labelBox = { x, y, half:w/2 };
   cx.globalAlpha = C.hov === b.k && C.hoverBranch === b.branch ? 1 : .92; cx.fillStyle = ON() ? '#0e1733' : '#fff'; rr(x - w / 2, y - 10, w, 20, 10); cx.fill(); cx.strokeStyle = col || sp.c; cx.lineWidth = 1.6; cx.stroke(); cx.lineWidth = 1;
   cx.fillStyle = ON() ? '#eaf1ff' : '#1d2330'; cx.textAlign = 'center'; cx.fillText(lab, x, y + 4); cx.globalAlpha = 1;
   const cr = b.owned ? null : C.crises.find(c => c.at === b.k); if (cr) { const bx = x - w / 2 - 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = cr.tone === 'good' ? '#1f9d6a' : '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
@@ -470,6 +471,48 @@ function festivalBalloons() {
   }
 }
 
+let renderer3D, loading3D;
+function loadCity3D() {
+  if (loading3D || !window.WebGL2RenderingContext) return;
+  loading3D = import('./city3d.js').then(({createCity3D}) => {
+    renderer3D = createCity3D();
+    if (C.reduce) draw();
+  }).catch(() => { renderer3D = null; });
+}
+function renderThreeCity(nf) {
+  const blocks = C.plan.map(b => {
+    const [i,j] = position(b);
+    return {i,j,k:b.k,col:b.col || SP(b.k).c,h:b.h,build:b.build,owned:b.owned};
+  });
+  for (const b of C.build) blocks.push({i:b.i,j:b.j,k:b.t,h:bHeight(b),col:BCOL[b.t] || '#e88048'});
+  const data = {online: ON(),level:C.progress.level,night: !ON() && nf>.35,blocks,pond:POND,houses:HOUSES.map(a=>a.join(',')),lamps:LAMPS.map(a=>a.join(','))};
+  const moving = [];
+  streetLife(moving);
+  const actors = moving.map(({p,c})=> c || {...p,person:true});
+  for (const p of [...C.people,...C.leave]) actors.push({...p,person:true});
+  if (!ON()) actors.push(...C.cars);
+  for (const p of C.pk) actors.push({...p,packet:ON()});
+  renderer3D(cx,data,actors,C.t);
+  C.cv.dataset.renderer='three';
+  const labels=[];
+  for (const b of C.plan) {
+    const [i,j] = position(b), [x,base]=px(i+.5,j+.5);
+    const height = b.h*(b.build?.59:1);
+    let y=Math.max(16,base-height-(b.k==='app' && ON()?52:43));
+    cx.font='700 13px Rubik, system-ui, sans-serif';
+    const text=b.k==='rival'?b.lab:b.branch?'Магазин №'+b.branch:b.lab||SP(b.k).n;
+    const half=Math.min(100,cx.measureText(text).width/2+16);
+    while (labels.some(l=>Math.abs(l.x-x)<half+l.half && Math.abs(y-l.y)<22)) y-=23;
+    labels.push({x,y,half});
+    if (y<12) y=12;
+    if(C.hov===b.k && C.hoverBranch===b.branch){
+      cx.save();cx.lineWidth=3;poly(dia(i,j),null,'#fff');cx.restore();
+    }
+    label(b,x,y,b.col || SP(b.k).c);
+
+  }
+}
+
 function draw() {
   const cv = C.cv; if (!cv || !cv.isConnected) return;
   cx = cv.getContext('2d'); cx.setTransform(cv.width/W,0,0,cv.height/H,0,0); const nf = ON() ? .95 : nfOf(C.hour), dk = ON() ? 0 : dusk(C.hour), plan = C.plan, S = C.S;
@@ -479,19 +522,18 @@ function draw() {
   festivalBalloons();
   cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
   cx.fillStyle = 'rgba(0,0,0,.09)'; cx.beginPath(); cx.ellipse(OX, OY + N * TH + SLAB + 120, 330, 20, 0, 0, 7); cx.fill();
-  const items = [];
-  neighborhoods(items, level);
-  island(nf);
-  for (let s = 0; s < 2 * N - 1; s++) for (let i = 0; i < N; i++) { const j = s - i; if (j < 0 || j >= N) continue; const [x, y] = px(i, j); tile(i, j, x, y); }
-  if (C.fmt !== 'physical') C.pk.forEach(p => { p.tr.forEach((q, k) => { const [x, y] = px(q[0], q[1]); cx.globalAlpha = (k + 1) / p.tr.length * .5; cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 2.8, 0, 7); cx.fill(); }); cx.globalAlpha = 1; const [x, y] = px(p.i, p.j); cx.save(); cx.shadowColor = '#6ee7ff'; cx.shadowBlur = 12; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y + TH / 2, 4.6, 0, 7); cx.fill(); cx.restore(); cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 3.2, 0, 7); cx.fill(); });
-  if (!ON() && (C.tool || C.heat)) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { if (isRoad(i, j) || POND.includes(i + ',' + j) || HOUSES.some(h => h[0] === i && h[1] === j)) continue; poly(dia(i, j), `rgba(255,120,20,${(demandAt(i, j) * .55).toFixed(2)})`); }
-  const bAt = new Set(C.build.map(x => x.i + ',' + x.j));
-  if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: depth(b), b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j) && !plan.some(b=>b.at && b.at[0]===o.i && b.at[1]===o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => { if (!plan.some(b => b.at && b.at[0] === h[0] && b.at[1] === h[1])) items.push({ z: h[0] + h[1] + .01, h }); }); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
-  streetLife(items);
-  items.sort((a, b) => a.z - b.z);
-  items.forEach(it => { if (it.district) building(it.district, 1, nf); else if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(buildingId(it.b)) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
-  if (!ON() && C.tool && C.ht) { const [i, j] = C.ht, ok = !C.htWhy; poly(dia(i, j), ok ? 'rgba(60,200,120,.42)' : 'rgba(220,70,70,.42)', ok ? '#1f9d6a' : '#d64545'); if (ok) bItem({ t: C.tool, i, j, lvl: 1, id: 0 }, nf, true); }
+  let rendered=false;
+  if (renderer3D && !C.tool && !C.heat) {
+    try { renderThreeCity(nf); rendered=true; }
+    catch (e) { console.warn('3D недоступне, повертаємося до 2D',e); renderer3D=null; }
+  }
+  if(!rendered) {
+    cv.dataset.renderer='canvas';
+    for (const b of plan) delete b.labelBox;
+    drawFlatCity(nf,plan);
+  }
   drawP(); cx.restore();
+
   if (!ON()) { cx.globalCompositeOperation = 'multiply'; cx.fillStyle = mix(mix('#ffffff', '#ffd2ad', dk * .9), '#8d91a3', nf); cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over'; }
   if (C.mood === 'bad') {
     cx.fillStyle = 'rgba(40,45,70,.22)'; cx.fillRect(0, 0, W, H);
@@ -507,6 +549,22 @@ function draw() {
     cx.restore(); cx.globalCompositeOperation = 'source-over';
   }
   drawWarn(S);
+}
+function drawFlatCity(nf,plan){
+  const level=C.progress.level;
+  const items = [];
+  neighborhoods(items, level);
+  island(nf);
+  for (let s = 0; s < 2 * N - 1; s++) for (let i = 0; i < N; i++) { const j = s - i; if (j < 0 || j >= N) continue; const [x, y] = px(i, j); tile(i, j, x, y); }
+  if (C.fmt !== 'physical') C.pk.forEach(p => { p.tr.forEach((q, k) => { const [x, y] = px(q[0], q[1]); cx.globalAlpha = (k + 1) / p.tr.length * .5; cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 2.8, 0, 7); cx.fill(); }); cx.globalAlpha = 1; const [x, y] = px(p.i, p.j); cx.save(); cx.shadowColor = '#6ee7ff'; cx.shadowBlur = 12; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y + TH / 2, 4.6, 0, 7); cx.fill(); cx.restore(); cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 3.2, 0, 7); cx.fill(); });
+  if (!ON() && (C.tool || C.heat)) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { if (isRoad(i, j) || POND.includes(i + ',' + j) || HOUSES.some(h => h[0] === i && h[1] === j)) continue; poly(dia(i, j), `rgba(255,120,20,${(demandAt(i, j) * .55).toFixed(2)})`); }
+  const bAt = new Set(C.build.map(x => x.i + ',' + x.j));
+  if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: depth(b), b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j) && !plan.some(b=>b.at && b.at[0]===o.i && b.at[1]===o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => { if (!plan.some(b => b.at && b.at[0] === h[0] && b.at[1] === h[1])) items.push({ z: h[0] + h[1] + .01, h }); }); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
+  streetLife(items);
+  items.sort((a, b) => a.z - b.z);
+  items.forEach(it => { if (it.district) building(it.district, 1, nf); else if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(buildingId(it.b)) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
+  if (!ON() && C.tool && C.ht) { const [i, j] = C.ht, ok = !C.htWhy; poly(dia(i, j), ok ? 'rgba(60,200,120,.42)' : 'rgba(220,70,70,.42)', ok ? '#1f9d6a' : '#d64545'); if (ok) bItem({ t: C.tool, i, j, lvl: 1, id: 0 }, nf, true); }
+
 }
 
 const PCOL = ['#3d5afe', '#e8833a', '#1f9d6a', '#c0508f', '#6a5acd', '#2aa3b8'], HR = ['#2b2118', '#5a3a22', '#c9a24a', '#1d2330'];
@@ -553,6 +611,7 @@ function step(d) {
 function frame(now) {
   C.raf = 0;
   if (!C.cv || !C.cv.isConnected || C.reduce) return;
+  if (renderer3D && (document.hidden || now-C.last<1000/30)) { C.raf=requestAnimationFrame(frame); return; }
   const dt = Math.min(.1, (now - C.last) / 1000); C.last = now;
   const L = C.L, running = L && L.run !== 'pause'; C.sp = running ? (L.kind === 'play' ? 1 : 3) : 0;
   // день і ніч плавно доходять до потрібної години, навіть на паузі
@@ -579,8 +638,8 @@ function onMove(e) {
       hit = b.k; C.hoverBranch = b.branch;
     }
   }
-  [...C.build].sort((a, b) => b.i + b.j - a.i - a.j).forEach(b => { if (hit) return; const g = geo(b.i, b.j, bHeight(b) + 4, b.t === 'ad' ? 1.5 : 5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = 'b:' + b.id; });
-  if (!hit) [...C.plan].sort((a, b) => depth(b) - depth(a)).forEach(b => { if (hit) return; const at = position(b), g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) { hit = b.k; C.hoverBranch = b.branch; } });
+  [...C.build].sort((a, b) => b.i + b.j - a.i - a.j).forEach(b => { if (hit) return; const g = geo(b.i, b.j, b.t==='ad'?54:bHeight(b)+4, b.t === 'ad' ? 1.5 : 5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = 'b:' + b.id; });
+  if (!hit) [...C.plan].sort((a, b) => depth(b) - depth(a)).forEach(b => { if (hit) return; const at = position(b), g = geo(at[0], at[1], b.h * (b.build && C.cv.dataset.renderer==='three' ? .59 : 1) + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) { hit = b.k; C.hoverBranch = b.branch; } });
   C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
   const tip = C.tipEl; if (!tip) return;
   if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(hit === 'rival' ? C.plan.find(b=>b.k===hit && b.branch===C.hoverBranch).lab : SP(hit).n + (C.hoverBranch ? ' №'+C.hoverBranch : ''))}</b>${esc(hit === 'rival' ? (C.S.ownsRival(C.hoverBranch) ? 'Ваша компанія · +6% до потоку' : 'Переглянути ціну викупу') : SP(hit).d)}`; } else tip.hidden = true;
