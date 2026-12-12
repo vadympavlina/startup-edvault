@@ -74,9 +74,44 @@ export function openSecond(S) {
   if (S.s.over || p.points >= MAX_SHOPS) return { ok: false, msg: 'Немає вільних місць для магазинів.' };
   if (S.s.cash < c) return { ok: false, msg: 'Не вистачає грошей на відкриття точки.' };
   S.s.cash -= c; p.points++; p.openedAt = S.s.week;
+  (p.openWeeks ||= {})[p.points] = S.s.week;
   const msg = 'Магазин №' + p.points + ' відкрито на карті';
   S.log(msg + '. Вкладено ' + money(c) + '.');
   return { ok: true, msg };
+}
+
+// Метод найбільших остач зберігає точні суми навіть для однієї покупки або гривні.
+function distribute(total, weights) {
+  const sum = weights.reduce((a,b) => a+b, 0);
+  const parts = weights.map(w => total * w / sum);
+  const counts = parts.map(Math.floor);
+  const order = parts.map((v,i) => i).sort((a,b) => (parts[b]-counts[b]) - (parts[a]-counts[a]));
+  const left = total - counts.reduce((a,b) => a+b, 0);
+  for (const i of order.slice(0,left)) counts[i]++;
+  return counts;
+}
+
+// Використовуємо закритий тиждень з оплатою демонстрації й податком, без гранту.
+export function shopResults(rec) {
+  if (!Number.isInteger(rec?.shopCount) || rec.shopCount < 1 || rec.shopCount > MAX_SHOPS) return [];
+  const sites = [[4,4], ...SHOP_SITES].slice(0,rec.shopCount);
+  // Ближчі житлові будинки дають більше замовлень. Філія додає 60% базового потоку.
+  const demand = sites.map(([i,j],index) => (index ? .6 : 1) * MAP.HOUSES.reduce((sum,[x,y]) =>
+    sites.some(([a,b]) => a === x && b === y) ? sum : sum + 1/(1+Math.abs(x-i)+Math.abs(y-j)), 0));
+  const units = rec.shopSales ?? rec.units;
+  const buyers = rec.shopBuyers ?? units;
+  const orders = distribute(buyers, demand);
+  const missed = distribute(rec.shopMissed, demand);
+  const extra = units > buyers ? distribute(units-buyers, orders) : orders.map(() => 0);
+  const sales = orders.map((n,i) => n+extra[i]);
+  const equal = sites.map(() => 1);
+  const demo = distribute(rec.pilotFee || 0, equal);
+  const income = distribute(rec.rev - (rec.pilotFee || 0), units ? sales : demand);
+  const cost = distribute(rec.cost, equal);
+  return sites.map((_,i) => ({
+    clients:orders[i]+missed[i], missed:missed[i], sales:sales[i], demo:demo[i],
+    revenue:income[i]+demo[i], cost:cost[i], profit:income[i]+demo[i]-cost[i]
+  }));
 }
 
 /* ── тиждень ── */
@@ -106,6 +141,9 @@ export function physicalWeek(S) {
     repeatTax = Math.round(repeatRevenue * (s.company.form === 'fop' ? .05 : .18));
   }
   if (own) rec.shopSales = sold - defect + repeatSales;
+  // Фіксуємо склад мережі до відкриттів наступного тижня.
+  rec.shopCount = p.points;
+  rec.shopMissed = own ? lost + defect : Object.values(rec.seg).reduce((n,x) => n + x.lostStock, 0);
   if (repeatSales) S.log('Повторні покупки в магазині: ' + repeatSales + ' на ' + money(repeatRevenue) + '.');
   const baseRev = rec.rev, lostShare = own && demand > 0 ? lost / demand : 0, defShare = own && demand > 0 ? defect / demand : 0;
   const gain = Math.round(baseRev * mult * (1 - lostShare - defShare) - baseRev);

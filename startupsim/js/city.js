@@ -110,7 +110,7 @@ export function paintCity(root, S, L) {
     C.cv = cv; C.hov = null; C.tip = null;
     const stage = cv.parentElement; let tip = stage.querySelector('.lv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'lv-tip'; tip.hidden = true; stage.appendChild(tip); } C.tipEl = tip;
     cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.ht = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
-    cv.addEventListener('click', e => { onMove(e); if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov ? { k: C.hov, x: (C.mx - r.left) / r.width, y: (C.my - r.top) / r.height } : '' })); } });
+    cv.addEventListener('click', e => { onMove(e); if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov ? { k: C.hov, branch:C.hoverBranch, x: (C.mx - r.left) / r.width, y: (C.my - r.top) / r.height } : '' })); } });
     if (C.reduce) C.hour = C.target; // без плавної зміни дня й ночі
   }
   if (C.reduce) { C.flash = 0; C.hour = C.target; draw(); return; }
@@ -334,13 +334,13 @@ function building(b, grow, nf) {
   poly([lf(g, .4, 5), lf(g, .6, 5), lf(g, .6, 19), lf(g, .4, 19)], '#2b3245'); poly([lf(g, .4, 19), lf(g, .6, 19), lf(g, .6, 22), lf(g, .4, 22)], '#fff');
   if (b.at && !b.branch) return; // фонові будинки без підписів та дій компанії
   const top = [g.cxm, g.cym - Hh - 4]; roof({ k: b.k }, g, top, nf);
-  if (C.hov === b.k) { cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(g.L[0], g.L[1] - 5); cx.lineTo(g.L[0], g.L[1] - Hh - 4); cx.lineTo(g.T[0], g.T[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - 5); cx.stroke(); cx.lineWidth = 1; }
+  if (C.hov === b.k && C.hoverBranch === b.branch) { cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(g.L[0], g.L[1] - 5); cx.lineTo(g.L[0], g.L[1] - Hh - 4); cx.lineTo(g.T[0], g.T[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - 5); cx.stroke(); cx.lineWidth = 1; }
   label(b, top[0], top[1] - (b.k === 'app' ? (ON() ? 46 : 30) : b.k === 'hq' ? 44 : b.k === 'mkt' ? 46 : 34), col);
 }
 function label(b, x, y, col) {
   const sp = SP(b.k), lab = b.branch ? 'Магазин №'+b.branch : b.k === 'hq' && b.lab ? (b.lab.length > 17 ? b.lab.slice(0, 16) + '…' : b.lab) : sp.n + (b.build ? ' (скоро)' : '');
   cx.font = '700 13px Rubik, system-ui, sans-serif'; const w = cx.measureText(lab).width + 16;
-  cx.globalAlpha = C.hov === b.k ? 1 : .92; cx.fillStyle = ON() ? '#0e1733' : '#fff'; rr(x - w / 2, y - 10, w, 20, 10); cx.fill(); cx.strokeStyle = col || sp.c; cx.lineWidth = 1.6; cx.stroke(); cx.lineWidth = 1;
+  cx.globalAlpha = C.hov === b.k && C.hoverBranch === b.branch ? 1 : .92; cx.fillStyle = ON() ? '#0e1733' : '#fff'; rr(x - w / 2, y - 10, w, 20, 10); cx.fill(); cx.strokeStyle = col || sp.c; cx.lineWidth = 1.6; cx.stroke(); cx.lineWidth = 1;
   cx.fillStyle = ON() ? '#eaf1ff' : '#1d2330'; cx.textAlign = 'center'; cx.fillText(lab, x, y + 4); cx.globalAlpha = 1;
   const cr = C.crises.find(c => c.at === b.k); if (cr) { const bx = x - w / 2 - 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = cr.tone === 'good' ? '#1f9d6a' : '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
   if (b.k === 'hq' && C.L && C.pend) { const bx = x + w / 2 + 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
@@ -562,16 +562,16 @@ function onMove(e) {
     const tip = C.tipEl; if (tip) { if (C.ht) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; tip.innerHTML = C.htWhy ? `<b>Тут не можна</b>${esc(C.htWhy)}` : `<b>${esc(BUILD[C.tool].t)}</b>Ціна ${Math.round(buildCost(C.S, C.tool)).toLocaleString('uk')} ₴. Попит тут ${Math.round(demandAt(i, j) * 100)}%.`; } else tip.hidden = true; }
     if (C.reduce) draw(); return;
   }
-  let hit = null;
+  let hit = null; C.hoverBranch = null;
   if (!ON()) for (const b of C.plan) {
     if (b.k !== 'app' || b.build) continue;
     const [sx,sy] = px(...position(b));
-    if (Math.abs(x-sx) <= 48 && Math.abs(y-(sy+TH/2-b.h-34)) <= 11) hit = b.k;
+    if (Math.abs(x-sx) <= 48 && Math.abs(y-(sy+TH/2-b.h-34)) <= 11) { hit = b.k; C.hoverBranch = b.branch; }
   }
   [...C.build].sort((a, b) => b.i + b.j - a.i - a.j).forEach(b => { if (hit) return; const g = geo(b.i, b.j, bHeight(b) + 4, b.t === 'ad' ? 1.5 : 5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = 'b:' + b.id; });
-  if (!hit) [...C.plan].sort((a, b) => depth(b) - depth(a)).forEach(b => { if (hit) return; const at = position(b), g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = b.k; });
+  if (!hit) [...C.plan].sort((a, b) => depth(b) - depth(a)).forEach(b => { if (hit) return; const at = position(b), g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) { hit = b.k; C.hoverBranch = b.branch; } });
   C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
   const tip = C.tipEl; if (!tip) return;
-  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(SP(hit).n)}</b>${esc(SP(hit).d)}`; } else tip.hidden = true;
+  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(SP(hit).n + (C.hoverBranch ? ' №'+C.hoverBranch : ''))}</b>${esc(SP(hit).d)}`; } else tip.hidden = true;
   if (C.reduce) draw();
 }

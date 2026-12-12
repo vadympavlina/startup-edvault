@@ -42,7 +42,7 @@ const teacher = document.documentElement.hasAttribute('data-teacher') ? await im
 const coach = teacher?.session();
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
-const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
+const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().branch = Number(el.dataset.branch) || 1; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
   openStory, replyNow, pickUpgrade,
   cityPlan: (_,el) => { applyWeekPlan(S,el.dataset.k); render(); },
   cityEventsOff: () => { S.setBudget('events',0); render(); toast('Заходи вимкнено','good'); },
@@ -399,7 +399,7 @@ function timeControls() {
   return `<div class="speed" role="group" aria-label="Керування часом">${b(L.kind === 'play', 'liveToggle', run ? 'pause' : 'play', run ? 'Пауза' : 'Грати', `aria-pressed="${run}"`)}${b(L.kind === 'day', 'liveFf', 'next', 'День', 'data-n="day"')}<button class="btn sp end-week ${S.s.flags.weekDone ? '' : 'pulse'} ${L.kind === 'week' ? 'on' : ''}" data-act="endWeek" title="Перемотати до кінця тижня: гра порахує клієнтів і гроші й покаже підсумок" ${over ? 'disabled' : ''}>${icon('fast', 16)}<span>Тиждень</span></button>${b(L.kind === 'month', 'liveFf', 'skip', 'Місяць', 'data-n="month"')}</div>`;
 }
 document.addEventListener('city-build', e => { if (!S || !e.detail) return; const d = e.detail, r = buildAt(S, d.k, d.i, d.j); toast(r.msg, r.ok ? 'good' : 'bad'); if (r.ok) { save(); render(); } });
-document.addEventListener('city-go', e => { if (!S) return; if (teacher && LV().kind === 'teacher') lvStop(); const d = e.detail, L = LV(), k = typeof d === 'object' && d ? d.k : d || ''; if (!k && !L.panel) return; L.panel = k; if (typeof d === 'object' && d && d.x != null) L.pos = { x: d.x, y: d.y }; render(); });
+document.addEventListener('city-go', e => { if (!S) return; if (teacher && LV().kind === 'teacher') lvStop(); const d = e.detail, L = LV(), k = typeof d === 'object' && d ? d.k : d || ''; if (!k && !L.panel) return; L.panel = k; L.branch = d?.branch || 1; if (typeof d === 'object' && d && d.x != null) L.pos = { x: d.x, y: d.y }; render(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S && ui.live && (ui.live.tool || ui.live.panel) && !document.querySelector('.md-back')) { if (ui.live.tool) ui.live.tool = ''; else ui.live.panel = ''; render(); } });
 const lvPaint = () => { const root = document.querySelector('.lv'); if (root && S) { paintLive(root, S, LV()); if (teacher && LV().kind === 'teacher') root.querySelector('#lv-run').textContent = 'Автопілот'; } };
 function lvReset() { clearInterval(lvTimer); lvTimer = null; lvBusy = false; }

@@ -858,6 +858,7 @@ export class Sim {
       nps: this.nps(), appeal: this.appeal(), quality: p.quality, port: Math.round(this.portValue()), bugs: Math.round(p.bugs), wait: sum(this.segIds.map(k => s.users[k].wait)), seg: segRep, units: unitsSold,
       // знімок рішень тижня: план годин, ціни, сегмент, модель, маркетинг
       hours: { ...s.hours }, price: { ...s.price }, target: s.target, model: s.model, mktPlan: { ...s.mkt }, energy: Math.round(s.founder.energy), team: s.team.length };
+    if (closePhysicalWeek && this.I.kind === 'hardware') rec.shopBuyers = newPaidAll + renewed;
     s.history.push(rec);
     if (s.history.length > 160) s.history.shift();
     rep.rec = rec; rep.seg = segRep; rep.visits = visits[tg];

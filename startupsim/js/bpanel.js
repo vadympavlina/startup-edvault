@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { money, num, pct, HOURS, plural } from './sim.js';
 import { CHANNELS, roleName } from './data.js';
 import { crisisOf } from './crises.js';
-import { MAX_SHOPS, extraRent, canExpand, LOC, OPEN, SUP, phys, rentNow, siteCost, UPKEEP, workCut, FIRST_STOCK, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
+import { shopResults, MAX_SHOPS, extraRent, canExpand, LOC, OPEN, SUP, phys, rentNow, siteCost, UPKEEP, workCut, FIRST_STOCK, trafficNow, ownStock, orderSizes, unitCost, secondCost, mods, BUILD, MAX_LVL, REFUND, builds, buildInfo, buildCost, upCost, upkeepNow, trafficBoost } from './physical.js';
 
 export const BP = {
   hq: { n: 'Штаб', c: '#5b6b8f', d: 'Ваш час, цільові клієнти й листи, що чекають рішення.', go: 'dash', goT: 'На головну' },
@@ -189,9 +189,33 @@ function networkCard(S) {
     <button class="btn sm primary" data-act="phSecond" ${missing > 0 ? 'disabled' : ''}>${icon('plus',14)} Відкрити за ${money(cost)}</button>
     ${missing > 0 ? '<p>Залишилося зібрати '+money(missing)+'.</p>' : ''}</div>`;
 }
-function shopP(S) {
+function shopReport(S, branch) {
+  const p = phys(S), week = S.s.history.at(-1), result = shopResults(week)[branch-1];
+  const opened = branch === 1 ? 0 : p.openWeeks?.[branch];
+  const since = Number.isInteger(opened) ? ' · працює з тижня '+(opened+1) : '';
+  const tabs = p.points > 1 ? `<div class="row gap wrap" role="group" aria-label="Вибрати магазин">
+    ${Array.from({length:p.points},(_,i) => `<button type="button" class="btn sm ${branch===i+1?'primary':'ghost'}" style="padding-inline:4px;min-width:34px;flex:1" data-act="bp" data-k="app" data-branch="${i+1}" aria-label="Магазин №${i+1}" aria-pressed="${branch===i+1}">№${i+1}</button>`).join('')}</div>` : '';
+  if (!result) return tabs + info('Магазин №'+branch+since+'. Завершіть тиждень, щоб побачити клієнтів, продажі й прибуток цієї точки.');
+  const r = result, exact = n => n.toLocaleString('uk-UA')+' ₴';
+  return `${tabs}${sec('Тиждень '+(week.week+1)+since,'Результат')}
+    <div class="cb-ts" data-report="${branch}">
+      ${tile('Клієнти',r.clients.toLocaleString("uk-UA"))}${tile('Продано',r.sales.toLocaleString("uk-UA")+' шт.')}
+      ${tile(r.profit<0?'Збиток':'Прибуток',exact(Math.abs(r.profit)),r.profit<0?'bad':'good')}
+    </div>
+    <div class="cb-l">
+      <p>Виручка <b>${exact(r.revenue)}</b> − витрати <b>${exact(r.cost)}</b> = <b>${exact(r.profit)}</b></p>
+      ${r.demo ? '<p>У виручці є '+exact(r.demo)+' за показ продукту.</p>' : ''}
+      ${r.missed ? '<p>Без покупки або з поверненням — '+num(r.missed)+'.</p>' : ''}
+      <details><summary>Як це пораховано?</summary>
+        <p>Клієнти — усі, хто хотів купити товар, включно з повторними зверненнями. Продажі рахуємо у штуках без повернень.</p>
+        <p>Це оцінка за попитом біля кожної точки. Виручку ділимо за кількістю проданих товарів, а коли продажів немає — за попитом. Оплату за показ і спільні витрати ділимо порівну.</p>
+      </details>
+    </div>`;
+}
+function shopP(S, branch) {
   const p = phys(S), s = S.s, k = s.target, G = S.seg(k), max = Math.max(200, Math.round(s.price[k] * 3 / 10) * 10);
-  return `<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('За тиждень', money(rentNow(S)))}${tile('Точок', p.points)}</div>
+  return `${shopReport(S,branch)}
+  ${sec('Уся мережа','Мережа')}<div class="cb-ts">${tile('Потік', '×' + (Math.round(trafficNow(S) * 100) / 100), trafficNow(S) >= 1 ? 'good' : 'bad')}${tile('За тиждень', money(rentNow(S)))}${tile('Точок', p.points)}</div>
   ${launchCard(S)}
   ${networkCard(S)}
   ${mods(S).length ? mods(S).map(m => info('Зараз діє: ' + esc(m.t) + ', потік ×' + m.traffic + ' до кінця тижня ' + (m.until + 1) + '.')).join('') : ''}
@@ -230,10 +254,16 @@ function builtPanel(S, id) { // споруда, яку збудував грав
     ${choices(option('bDel','Знести будівлю','Ви втратите її переваги. Ділянка стане вільною.',{id:x.id,note:'Повернеться ' + money(back)}))}
     <p class="cb-i">${icon('info', 15)}<span>Усі споруди разом: утримання ${money(upkeepNow(S))} на тиждень.</span></p></div></aside>`;
 }
-export function buildingPanel(S, key) {
+export function buildingPanel(S, key, branch = 1) {
   if (String(key).startsWith('b:')) return builtPanel(S, +String(key).slice(2));
   const phy = S.s.flags.format === 'physical', b = BP[key] && { ...BP[key], ...(phy ? PHP[key] : {}) }; if (!b) return '';
-  const body = (phy ? BODY_P : BODY)[key](S);
+  const shop = phy && key === 'app';
+  if (shop) {
+    if (!Number.isInteger(branch) || branch < 1 || branch > phys(S).points) branch = 1;
+    b.n += ' №'+branch;
+    b.d = 'Результати цієї точки та налаштування всієї мережі.';
+  }
+  const body = shop ? shopP(S,branch) : (phy ? BODY_P : BODY)[key](S);
   const hint = phy && PHP[key] && ['app','srv','sup'].includes(key) ? b.d : purposes[key];
   return `<aside class="lv-side cb" aria-label="${esc(b.n)}" style="--bc:${b.c}">
     <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(hint)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>

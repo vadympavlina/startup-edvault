@@ -56,7 +56,7 @@ function buildBar(S, L) {
 // картка будівлі прямо на карті: ті самі дії, що й раніше, але поруч із будівлею, а не в бічній колонці
 function popCard(S, L) {
   const p = L.pos || { x: .5, y: .35 }, x = Math.round(Math.min(.95, Math.max(.05, p.x)) * 1000) / 10, y = Math.round(Math.min(.95, Math.max(.05, p.y)) * 1000) / 10;
-  return `<div class="lv-pop ${x > 52 ? 'l' : 'r'}">${buildingPanel(S, L.panel)}</div>`;
+  return `<div class="lv-pop ${x > 52 ? 'l' : 'r'}">${buildingPanel(S, L.panel, L.branch)}</div>`;
 }
 
 // Одна підказка за поточним станом гри. Після повернення зі збереження
