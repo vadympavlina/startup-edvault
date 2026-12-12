@@ -95,6 +95,10 @@ export function cityMarkup(S) {
   const places = { hq:'building', app:ON()?'laptop':'tag', dev:ON()?'code':'wrench', srv:ON()?'cube':'box', mkt:'megaphone', sup:ON()?'headset':'fast', rival:'target' };
   const lab = `Рівень ${level+1}. ${unlocked.join(', ')} Місто компанії «${S.s.company.name}»: ${main.map(p => placeName(p).toLowerCase()).join(', ')}. У команді ${people} ${plural(people, 'людина', 'людини', 'людей')}.`;
   return `<canvas class="lv-scene lv-city" width="${W}" height="${H}" role="img" aria-label="${esc(lab)}" data-rivals="${S.rivalCount}" data-owned="${plan.filter(b=>b.owned).length}" data-shops="${shops}" data-level="${level+1}" data-walkers="${walkers}" data-cars="${cars}" data-people="${people}" data-b="${plan.map(p => p.k).join(',')}"></canvas>
+    <div class="city-camera" role="group" aria-label="Камера міста">
+      <small>Тягни для повороту й нахилу. Масштабуй коліщатком або двома пальцями.</small>
+      ${[['left','Повернути ліворуч','↶'],['right','Повернути праворуч','↷'],['out','Віддалити','−'],['in','Наблизити','+'],['home','Повернути початковий ракурс','Усе місто']].map(([key,title,symbol])=>`${key==='in'?'<span>100%</span>':''}<button type="button" data-camera="${key}" title="${title}" aria-label="${title}">${symbol}</button>`).join('')}
+    </div>
     <ul class="sr-only lv-places" aria-label="Будівлі компанії">${main.map(p => `<li><button type="button" data-act="bp" data-k="${p.k}" style="--place:${SP(p.k).c}">${icon(places[p.k],19)}<span>${esc(placeName(p))}</span></button></li>`).join('')}</ul>`;
 }
 
@@ -471,11 +475,25 @@ function festivalBalloons() {
   }
 }
 
-let renderer3D, loading3D;
+let renderer3D, loading3D, cameraTools;
+const views = new WeakMap(), controls = new WeakMap();
+function cityView() {
+  if (!views.has(C.S)) views.set(C.S,{});
+  return views.get(C.S)[C.fmt] ??= cameraTools.defaultView();
+}
+function cameraChanged(){
+  C.hov=null;
+  C.tipEl.hidden=true;
+  if(C.reduce && !C.cameraFrame) C.cameraFrame=requestAnimationFrame(()=>{
+    C.cameraFrame=0;
+    draw();
+  });
+}
 function loadCity3D() {
   if (loading3D || !window.WebGL2RenderingContext) return;
-  loading3D = import('./city3d.js').then(({createCity3D}) => {
-    renderer3D = createCity3D();
+  loading3D = import('./city3d.js').then(module => {
+    cameraTools = module;
+    renderer3D = module.createCity3D();
     if (C.reduce) draw();
   }).catch(() => { renderer3D = null; });
 }
@@ -492,23 +510,32 @@ function renderThreeCity(nf) {
   for (const p of [...C.people,...C.leave]) actors.push({...p,person:true});
   if (!ON()) actors.push(...C.cars);
   for (const p of C.pk) actors.push({...p,packet:ON()});
-  renderer3D(cx,data,actors,C.t);
+  if(!controls.has(C.cv)) controls.set(C.cv,cameraTools.bindCamera(C.cv,cityView,cameraChanged));
+  controls.get(C.cv)();
+  C.projection = renderer3D(cx,data,actors,C.t,cityView());
   C.cv.dataset.renderer='three';
   const labels=[];
-  for (const b of C.plan) {
-    const [i,j] = position(b), [x,base]=px(i+.5,j+.5);
-    const height = b.h*(b.build?.59:1);
-    let y=Math.max(16,base-height-(b.k==='app' && ON()?52:43));
+  for (const [index,b] of C.plan.entries()) {
+    delete b.labelBox;
+    const [i,j] = position(b);
+    const [x,roof]=C.projection.project(i,j,C.projection.heightOf(blocks[index]));
+    if(x<0 || x>W || roof>H+38 || roof< -40)continue;
+    let y=Math.max(16,roof-(b.k==='app' && ON()?52:43));
     cx.font='700 13px Rubik, system-ui, sans-serif';
     const text=b.k==='rival'?b.lab:b.branch?'Магазин №'+b.branch:b.lab||SP(b.k).n;
     const half=Math.min(100,cx.measureText(text).width/2+16);
-    while (labels.some(l=>Math.abs(l.x-x)<half+l.half && Math.abs(y-l.y)<22)) y-=23;
-    labels.push({x,y,half});
-    if (y<12) y=12;
-    if(C.hov===b.k && C.hoverBranch===b.branch){
-      cx.save();cx.lineWidth=3;poly(dia(i,j),null,'#fff');cx.restore();
+    const anchor=clamp(x,half,W-half), preferred=y;
+    const occupied=()=>labels.some(l=>Math.abs(l.x-anchor)<half+l.half && Math.abs(y-l.y)<22);
+    while(y>=13 && occupied()) y-=23;
+    if(y<13){y=preferred;while(occupied()) y+=23;}
+    labels.push({x:anchor,y,half});
+    if(y!==preferred || x!==anchor){
+      cx.strokeStyle=ON()?'#b2caff':'#534673';cx.beginPath();cx.moveTo(x,roof);cx.lineTo(anchor,y);cx.stroke();
     }
-    label(b,x,y,b.col || SP(b.k).c);
+    if(C.hov===b.k && C.hoverBranch===b.branch){
+      cx.save();cx.lineWidth=3;poly([[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([a,b])=>C.projection.project(i+a,j+b)),null,'#fff');cx.restore();
+    }
+    label(b,anchor,y,b.col || SP(b.k).c);
 
   }
 }
@@ -528,7 +555,7 @@ function draw() {
     catch (e) { console.warn('3D недоступне, повертаємося до 2D',e); renderer3D=null; }
   }
   if(!rendered) {
-    cv.dataset.renderer='canvas';
+    cv.dataset.renderer='canvas'; C.projection=null;
     for (const b of plan) delete b.labelBox;
     drawFlatCity(nf,plan);
   }
@@ -544,8 +571,8 @@ function draw() {
   if (C.flash > 0) { cx.fillStyle = `rgba(255,255,255,${C.flash * .35})`; cx.fillRect(0, 0, W, H); C.flash = Math.max(0, C.flash - .03); }
   if (nf > .05) {
     cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5); cx.globalCompositeOperation = 'lighter';
-    LAMPS.forEach(l => { const [x, y] = px(l[0], l[1]), gr = cx.createRadialGradient(x + 6, y + TH / 2 - 26, 2, x + 6, y + TH / 2 - 10, 64); gr.addColorStop(0, `rgba(${ON() ? '110,200,255' : '255,214,120'},${.55 * nf})`); gr.addColorStop(1, `rgba(${ON() ? '110,200,255' : '255,214,120'},0)`); cx.fillStyle = gr; cx.beginPath(); cx.arc(x + 6, y + TH / 2 - 10, 64, 0, 7); cx.fill(); });
-    plan.forEach(b => { const [x, y] = px(...position(b)), gr = cx.createRadialGradient(x, y + TH / 2 - b.h * .5, 4, x, y + TH / 2 - b.h * .5, 70); gr.addColorStop(0, `rgba(${ON() ? '110,160,255' : '255,205,110'},${.32 * nf})`); gr.addColorStop(1, `rgba(${ON() ? '110,160,255' : '255,205,110'},0)`); cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y + TH / 2 - b.h * .5, 70, 0, 7); cx.fill(); });
+    LAMPS.forEach(l => { const [x, y] = rendered ? C.projection.project(...l,.55) : px(l[0], l[1]), gr = cx.createRadialGradient(x + 6, y + TH / 2 - 26, 2, x + 6, y + TH / 2 - 10, 64); gr.addColorStop(0, `rgba(${ON() ? '110,200,255' : '255,214,120'},${.55 * nf})`); gr.addColorStop(1, `rgba(${ON() ? '110,200,255' : '255,214,120'},0)`); cx.fillStyle = gr; cx.beginPath(); cx.arc(x + 6, y + TH / 2 - 10, 64, 0, 7); cx.fill(); });
+    plan.forEach(b => { const [x, y] = rendered ? C.projection.project(...position(b),b.h/103) : px(...position(b)), gr = cx.createRadialGradient(x, y + TH / 2 - b.h * .5, 4, x, y + TH / 2 - b.h * .5, 70); gr.addColorStop(0, `rgba(${ON() ? '110,160,255' : '255,205,110'},${.32 * nf})`); gr.addColorStop(1, `rgba(${ON() ? '110,160,255' : '255,205,110'},0)`); cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y + TH / 2 - b.h * .5, 70, 0, 7); cx.fill(); });
     cx.restore(); cx.globalCompositeOperation = 'source-over';
   }
   drawWarn(S);
@@ -604,7 +631,7 @@ function step(d) {
   C.leaveAcc += d * rs * .5; while (C.leaveAcc >= 1 && C.leave.length < 8) { C.leaveAcc--; spawnLeave(); } C.leaveAcc = Math.min(C.leaveAcc, 1);
   C.leave.forEach(p => mv(p, d, p.spd)); C.leave = C.leave.filter(p => p.k < p.path.length - 1);
   C.people.forEach(p => mv(p, d, p.spd));
-  C.people = C.people.filter(p => { if (p.k >= p.path.length - 1) { if ((hist?.rev || 0) > 0) { const [x, y] = px(4, 4); pt({ type: 'coin', x, y: y - 60, vy: -34, ttl: 1.2 }); for (let q = 0; q < 4; q++) pt({ type: 'spark', x, y: y - 20, vx: (Math.random() - .5) * 50, vy: -20 - Math.random() * 30, g: 60, ttl: .8, col: '#9fb2ff' }); } return false; } return true; });
+  C.people = C.people.filter(p => { if (p.k >= p.path.length - 1) { if ((hist?.rev || 0) > 0) { const [x, y] = C.projection ? C.projection.project(4,4) : px(4, 4); pt({ type: 'coin', x, y: y - 60, vy: -34, ttl: 1.2 }); for (let q = 0; q < 4; q++) pt({ type: 'spark', x, y: y - 20, vx: (Math.random() - .5) * 50, vy: -20 - Math.random() * 30, g: 60, ttl: .8, col: '#9fb2ff' }); } return false; } return true; });
   C.pk.forEach(p => { p.tr.push([p.i, p.j]); if (p.tr.length > 7) p.tr.shift(); mv(p, d, 3.2); }); C.pk = C.pk.filter(p => p.k < p.path.length - 1);
   C.P.forEach(p => { p.age += d / (p.ttl || 1.5); p.x += (p.vx || 0) * d; p.y += (p.vy || 0) * d; if (p.g) p.vy += p.g * d; }); C.P = C.P.filter(p => p.age < 1);
 }
@@ -638,8 +665,17 @@ function onMove(e) {
       hit = b.k; C.hoverBranch = b.branch;
     }
   }
+  if (C.projection) {
+    const index = hit ? -1 : C.projection.pick(x,y);
+    if(index>=0){
+      const b=C.plan[index];
+      if(b){hit=b.k; C.hoverBranch=b.branch;}
+      else hit='b:'+C.build[index-C.plan.length].id;
+    }
+  } else {
   [...C.build].sort((a, b) => b.i + b.j - a.i - a.j).forEach(b => { if (hit) return; const g = geo(b.i, b.j, b.t==='ad'?54:bHeight(b)+4, b.t === 'ad' ? 1.5 : 5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = 'b:' + b.id; });
   if (!hit) [...C.plan].sort((a, b) => depth(b) - depth(a)).forEach(b => { if (hit) return; const at = position(b), g = geo(at[0], at[1], b.h * (b.build && C.cv.dataset.renderer==='three' ? .59 : 1) + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) { hit = b.k; C.hoverBranch = b.branch; } });
+  }
   C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
   const tip = C.tipEl; if (!tip) return;
   if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(hit === 'rival' ? C.plan.find(b=>b.k===hit && b.branch===C.hoverBranch).lab : SP(hit).n + (C.hoverBranch ? ' №'+C.hoverBranch : ''))}</b>${esc(hit === 'rival' ? (C.S.ownsRival(C.hoverBranch) ? 'Ваша компанія · +6% до потоку' : 'Переглянути ціну викупу') : SP(hit).d)}`; } else tip.hidden = true;

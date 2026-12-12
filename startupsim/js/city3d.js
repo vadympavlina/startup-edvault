@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 
+export { bindCamera, defaultView } from './city-camera.js';
 // One orthographic unit projects onto a 84 × 42 diamond, matching the map and its hit areas.
 export function createCity3D() {
   const canvas = document.createElement('canvas');
@@ -174,9 +175,10 @@ export function createCity3D() {
       for (let a = -3; a <= 3; a++)
         line(i === 4 || j === 4 ? 0.315 : -0.315, a * 0.089, 0.224, 0.044, online ? '#77a2da' : white, 0.036);
   }
+  const heightOf = (b) => Math.max(0.36, (b.h / (scale * Math.cos(Math.PI / 6))) * (b.build ? 0.59 : 1));
   function tower(b) {
     const { i: x, j: z, k, col } = b,
-      H = Math.max(0.36, (b.h / (scale * Math.cos(Math.PI / 6))) * (b.build ? 0.59 : 1));
+      H = heightOf(b);
     const accent = online
       ? { app: neon, dev: pink, mkt: gold, sup: '!#86ffbf', rival: b.owned ? '!#67ffbd' : '!#ff6a8a' }[k] ||
         '!#8bbaff'
@@ -194,6 +196,22 @@ export function createCity3D() {
       const floors = Math.max(1, Math.floor(H / 0.305));
       for (let a = 0; a < floors; a++) {
         const y = 0.122 + (H * (a + 0.52)) / floors;
+        // Simpler rear glazing keeps all four sides readable while orbiting.
+        for (const side of [0, 1]) {
+          const strip = (tint, offset, h, w, t) =>
+            box(
+              tint,
+              x - (side ? offset : 0),
+              h,
+              z - (side ? 0 : offset),
+              side ? 0.025 : w,
+              t,
+              side ? w : 0.025,
+            );
+          strip(online ? '#101934' : '#36516a', 0.391, y, 0.685, 0.162);
+          strip(online ? accent : night ? gold : '#9bdef2', 0.405, y, 0.592, 0.093);
+          strip(trim, 0.397, y - 0.108, 0.804, 0.031);
+        }
         if (a === 0 && shop) continue;
         for (let side of [0, 1]) {
           const panel = (u, h, w, t, c, offset = 0.391) =>
@@ -414,11 +432,34 @@ export function createCity3D() {
     }
     actors.flush();
   }
-  return (ctx, data, moving, time, angle = Math.PI / 4, zoom = 1) => {
+  const point = new T.Vector3(),
+    caster = new T.Raycaster(),
+    bounds = new T.Box3();
+  function project(i, j, h = 0) {
+    point.set(i, h, j).project(camera);
+    return [(point.x + 1) * 480, (1 - point.y) * 300];
+  }
+  function pick(x, y, blocks) {
+    caster.setFromCamera({ x: x / 480 - 1, y: 1 - y / 300 }, camera);
+    let near = Infinity,
+      hit = -1;
+    blocks.forEach((b, index) => {
+      bounds.min.set(b.i - 0.41, 0, b.j - 0.41);
+      bounds.max.set(b.i + 0.41, b.k === 'ad' ? 1.15 : heightOf(b) + 0.2, b.j + 0.41);
+      if (!caster.ray.intersectBox(bounds, point)) return;
+      const distance = point.distanceToSquared(caster.ray.origin);
+      if (distance < near) {
+        near = distance;
+        hit = index;
+      }
+    });
+    return hit;
+  }
+  return (ctx, data, moving, time, { angle, tilt, zoom, x, y }) => {
     if (renderer.getContext().isContextLost()) throw Error('WebGL context lost');
     const w = Math.min(1440, ctx.canvas.width);
     const key = JSON.stringify(data);
-    const tick = [key, w, angle, zoom, Math.floor(time * 24)].join(':');
+    const tick = [key, w, angle, tilt, zoom, x, y, Math.floor(time * 24)].join(':');
     if (lastFrame !== tick) {
       if (cached.width !== w) {
         cached.width = w;
@@ -429,7 +470,16 @@ export function createCity3D() {
         build(data);
         lastKey = key;
       }
-      camera.position.set(4.5 + Math.sin(angle) * 18, 18 / Math.sqrt(3), 4.5 + Math.cos(angle) * 18);
+      const radius = 21 * Math.cos(tilt);
+      camera.position.set(
+        4.5 + Math.sin(angle) * radius,
+        21 * Math.sin(tilt),
+        4.5 + Math.cos(angle) * radius,
+      );
+      camera.left = (-480 - x) / scale;
+      camera.right = (480 - x) / scale;
+      camera.top = (300 + y) / scale;
+      camera.bottom = (-300 + y) / scale;
       camera.lookAt(4.5, 0, 4.5);
       camera.zoom = zoom;
       camera.updateProjectionMatrix();
@@ -441,5 +491,6 @@ export function createCity3D() {
       lastFrame = tick;
     }
     ctx.drawImage(cached, 0, 0, 960, 600);
+    return { project, heightOf, pick: (x, y) => pick(x, y, data.blocks) };
   };
 }

@@ -1439,3 +1439,26 @@ body:has(.speed) .pg-h h1 .ic { box-sizing:content-box; background:#ebe7ff; padd
   .navtabs-in .tab[data-k="market"] { flex-grow:1.2; }
   .navtabs-in .tab .badge { right:0; }
 }
+
+.lv-city[data-renderer="three"] { touch-action:none; cursor:grab; user-select:none; }
+.city-camera { display:none; }
+.lv-city[data-renderer="three"] + .city-camera {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px;
+  padding:8px; background:#f6f4ff; border-top:2px solid var(--ink); color:var(--ink);
+  font:600 13px Rubik,sans-serif;
+}
+.city-camera button {
+  border:1.5px solid var(--ink); background:white; color:inherit; cursor:pointer;
+  min-width:36px; height:36px; border-radius:10px; font:600 20px Rubik,sans-serif;
+  box-shadow:1px 2px var(--ink); touch-action:manipulation;
+}
+.city-camera button:last-child { font-size:13px; padding:0 10px; background:#e4dbff; }
+.city-camera button:is(:hover,:focus-visible) { background:#ffdf75; }
+.city-camera button:active { transform:translateY(2px); box-shadow:none; }
+.city-camera span { width:44px; text-align:center; font-variant-numeric:tabular-nums; }
+.city-camera small { flex:1; max-width:340px; font:500 12px/1.4 Rubik,sans-serif; }
+@container (max-width:570px) {
+  .lv-city[data-renderer="three"] + .city-camera { gap:4px; padding:7px 3px; }
+  .city-camera small { flex:1 0 100%; text-align:center; }
+  .lv-stage:has(.lv-pop) .lv-city + .city-camera { display:none; }
+}
