@@ -2,7 +2,7 @@
 // каналами, день змінюється вечором. Картинку міста малює city.js. Тут лише розмітка (без DOM), таймери й перемотування живуть в app.js.
 import { esc } from './ui.js';
 import { icon } from './icons.js';
-import { money, num, sum } from './sim.js';
+import { money, num, sum, WEEKS, PILOT_WEEKS, PILOT_PROFIT } from './sim.js';
 import { cityMarkup, paintCity } from './city.js';
 import { buildingPanel } from './bpanel.js';
 import { BUILD, buildTypes, buildCost, builds, MAX_LVL, phys, ownStock } from './physical.js';
@@ -102,10 +102,24 @@ function firstSaleGuide(S) {
   return advance(S.seg().b2b ? 'Організаціям потрібен час на рішення. Перевіряйте нові заявки й платних клієнтів у тижневому звіті.' : 'Продукт готовий до продажів. У тижневому звіті перевірте, скільки відвідувачів стали покупцями.');
 }
 
+function pilotCard(S) {
+  const s = S.s;
+  if (s.over) return '';
+  const start = s.flags.pilotStart;
+  const left = start == null ? PILOT_WEEKS : start + PILOT_WEEKS - s.week;
+  if (left <= 0) return '';
+  const title = start == null ? 'Перший замовник' : 'Пілотне замовлення діє';
+  const terms = 'Замовник оплачує демонстрацію продукту й покриває нестачу виручки до ' + money(PILOT_PROFIT) + ' прибутку за тиждень.';
+  return `<section class="card"><h2>${title}</h2><p>${terms}</p>${start == null
+    ? '<p>Ви отримаєте готову першу версію та функцію оплати без витрат. Угода діє чотири тижні або до кінця гри.</p><button type="button" class="btn primary" data-act="startPilot">Прийняти замовлення</button>'
+    : '<p>Залишилось виплат: ' + Math.min(left, WEEKS - s.week) + '. Натисніть «Тиждень», щоб отримати оплату.</p>'}</section>`;
+}
+
 export function liveHome(S, ui) {
   const s = S.s, L = liveState(ui), rw = S.runwayWeeks(), h = s.history, last = h.at(-1), prev = h.at(-2), fc = forecast(S, 4);
   const net = last && prev ? last.cash - prev.cash : 0;
   return `<section class="lv" aria-label="Живий офіс компанії">
+    ${pilotCard(S)}
     ${firstSaleGuide(S)}
     <div class="lv-grid"><div class="lv-col"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off" title="Перемотування зупиниться саме, якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили."><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p>${L.panel ? popCard(S, L) : ''}${S.s.flags.format === 'physical' ? `<button type="button" class="lv-bld" data-act="bToggle" aria-pressed="${!!(L.bOpen || L.tool)}">${icon('building', 16)} Будівництво</button>` : ''}</div>${S.s.flags.format === 'physical' && (L.bOpen || L.tool) ? buildBar(S, L) : ''}</div>
       ${`<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>

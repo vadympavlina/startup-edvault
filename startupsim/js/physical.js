@@ -54,7 +54,7 @@ export function order(S, n) {
   const p = phys(S), c = n * unitCost(S, p.sup);
   if (!ownStock(S) || !orderSizes(S).includes(n)) return { ok: false, msg: 'Цей товар закуповується інакше.' };
   if (S.s.cash < c) return { ok: false, msg: 'Не вистачає грошей на закупівлю.' };
-  S.s.cash -= c; p.incoming += n; p.orders++; S.log(`Замовлено ${n} шт. товару за ${money(c)}. Приїде наступного тижня.`);
+  S.s.cash -= c; S.s.ledgerExtra = (S.s.ledgerExtra || 0) + c; p.incoming += n; p.orders++; S.log(`Замовлено ${n} шт. товару за ${money(c)}. Приїде наступного тижня.`);
   return { ok: true, msg: `Замовлено ${n} шт.` };
 }
 export function openSecond(S) {

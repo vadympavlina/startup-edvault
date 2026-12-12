@@ -40,6 +40,7 @@ import './ex10.js';
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
 const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
+  startPilot: () => { if (S.startPilot()) { save(); render(); } },
   bTool: (_, el) => { const L = LV(); L.tool = L.tool === el.dataset.k ? '' : el.dataset.k; L.panel = ''; render(); }, bHeat: () => { LV().heat = !LV().heat; render(); },
   bBest: () => { const t = bestTile(S), L = LV(); if (!t || !L.tool) return toast('Вільних ділянок не лишилось.', 'bad'); const r = buildAt(S, L.tool, t[0], t[1]); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); },
   bUp: (_, el) => { const r = upgradeBuild(S, +el.dataset.id); toast(r.msg, r.ok ? 'good' : 'bad'); save(); render(); },
@@ -301,8 +302,7 @@ function weekCore() {
   const s = S.s;
   for (const [k, v] of Object.entries(suggestHours(S, stageInfo(S).cur))) S.setHours(k, v); // години розподіляються самі під поточний етап
   try { const cur = localStorage.getItem(KEY); if (cur && !stale) localStorage.setItem(BAK_KEY, cur); } catch { /* немає місця: резервна копія не обов'язкова */ } // копія на початок тижня: її можна відновити, якщо щось зламається
-  const rep = S.endWeek();
-  if (s.flags.format === 'physical') physicalWeek(S); // оренда, потік, запас: шар фізичного формату
+  const rep = S.endWeek(s.flags.format === 'physical' ? physicalWeek : undefined);
   const gs = goalNow(S);
   if (gs && !gs.g.done && gs.status === 'done') { gs.g.done = true; S.mail({ from: 'Наставниця Ірина', kind: 'mentor', title: 'Ціль досягнуто!', body: `Ви досягли своєї SMART-цілі: ${gs.g.text}. Саме так працюють вимірні цілі: їх видно, і ними можна пишатися. Поставте нову, трохи амбітнішу.` }); toast('SMART-ціль досягнуто!', 'good'); }
   else if (gs && gs.status === 'late' && !gs.g.left) { gs.g.left = true; S.mail({ from: 'Наставниця Ірина', kind: 'mentor', title: 'Термін цілі минув', body: `Ціль «${gs.g.text}» не досягнуто в строк. Це нормально: подумайте, що завадило — ціль була завеликою, чи бракувало дій? Поставте нову ціль у вправі SMART.` }); }
@@ -391,7 +391,7 @@ async function liveFf(n) {
 }
 function weekModal(rep) {
   const s = S.s, m = rep.money, r = rep.rec, d = rep.cashAfter - rep.cashBefore;
-  const out = m.salaries + m.mkt + m.servers + m.tools + m.formFee + m.cogs + m.tax + (m.loyal || 0) + (m.loan || 0) + m.extra;
+  const out = r.cost;
   const rw = S.runwayWeeks(), rwText = rw === Infinity ? '' : rw > 104 ? ' Грошей вистачить більше ніж на 2 роки.' : ` Грошей вистачить приблизно на ${Math.max(0, Math.floor(rw))} ${plural(Math.max(0, Math.floor(rw)), 'тиждень', 'тижні', 'тижнів')}.`;
   const say = d >= 0 ? `Цього тижня ви заробили більше, ніж витратили. Так тримати!` : `Цього тижня ви витратили на ${money(-d)} більше, ніж заробили.${rwText}`;
   const html = `<p class="wk-say">${icon(d >= 0 ? 'trend' : 'info', 18)} ${esc(say)}</p><div class="wk-cash"><div><small>Було</small><b>${money(rep.cashBefore)}</b></div>${icon('right', 22)}<div><small>Стало</small><b>${money(rep.cashAfter)}</b></div><span class="dl ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${money(Math.abs(d))}</span></div>

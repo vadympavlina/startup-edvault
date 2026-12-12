@@ -7,6 +7,8 @@ import { makeCustomIdea, DEFAULT_UW } from './custom.js';
 import { EXTRA_EVENTS } from './events.js';
 
 export const WEEKS = 104;
+export const PILOT_WEEKS = 4;
+export const PILOT_PROFIT = 2000;
 export const HOURS = 50;            // нормальний робочий тиждень засновника
 export const MAX_HOURS = 75;
 export const START_DATE = Date.UTC(2025, 8, 1); // понеділок, 1 вересня
@@ -277,6 +279,23 @@ export class Sim {
   queue(id) { const p = this.s.product; if (!this.feature(id) || this.has(id) || p.queue.includes(id)) return; p.queue.push(id); p.progress[id] ||= 0; }
   unqueue(id) { const p = this.s.product; if (id === '_custom') return; p.queue = p.queue.filter(x => x !== id); }
   moveQueue(id, d) { const q = this.s.product.queue, i = q.indexOf(id), j = i + d; if (i < 0 || j < 0 || j >= q.length) return; [q[i], q[j]] = [q[j], q[i]]; }
+  startPilot() {
+    const s = this.s, p = s.product;
+    if (s.over || !s.flags.simStarted || s.flags.pilotStart != null) return false;
+    const features = Object.entries(this.I.features);
+    const core = features.find(([, f]) => f.core) || features[0];
+    const pay = features.find(([, f]) => f.pay);
+    for (const entry of [core, pay]) {
+      if (!entry || this.has(entry[0])) continue;
+      this.unqueue(entry[0]);
+      p.built.push(entry[0]);
+      p.progress[entry[0]] = entry[1].cost;
+    }
+    if (!p.launched) this.launch();
+    s.flags.pilotStart = s.week;
+    this.log('Прийнято пілотне замовлення на демонстрацію продукту на чотири тижні.');
+    return true;
+  }
   canLaunch() { return !this.s.product.launched && this.s.product.built.length > 0; }
   launch() {
     if (!this.canLaunch()) return false;
@@ -556,7 +575,7 @@ export class Sim {
   award(k) { if (!this.s.ach[k] && ACHIEVEMENTS[k]) { this.s.ach[k] = this.s.week + 1; (this.s.newAch ||= []).push(k); } }
 
   /* ═════════ ТИЖДЕНЬ ═════════ */
-  endWeek() {
+  endWeek(closePhysicalWeek) {
     const s = this.s, r = this.r, I = this.I;
     if (s.over) return null;
     if (s.interview) this.finishInterview();
@@ -596,7 +615,9 @@ export class Sim {
     const soc = caps.content * s.mkt.split, seo = caps.content * (1 - s.mkt.split);
     s.organic.social = s.organic.social * .965 + soc * 55 * tgs.fit.social;
     s.organic.seo = s.organic.seo * .996 + seo * 16 * tgs.fit.seo;
-    visits[tg].social = s.organic.social * .05; visits[tg].seo = s.organic.seo * .3;
+    const launchAge = s.week - p.launchWeek;
+    const launchTraffic = p.launched ? Math.max(0, 8 - launchAge) * (b2bT ? 3 : 12) : 0;
+    visits[tg].social = s.organic.social * .05 + launchTraffic; visits[tg].seo = s.organic.seo * .3;
     if (s.mkt.events > 0) { visits[tg].events = s.mkt.events * 28 * tgs.fit.events * (b2bT ? .3 : 1); mkSpend.events = 1800; }
     if (s.flags.pressWeek === s.week) visits[tg].press = r.range(1500, 4000) * (b2bT ? .1 : 1);
     if (s.flags.viralWeek === s.week) visits[tg].press += r.range(4000, 12000) * (b2bT ? .05 : 1);
@@ -782,7 +803,6 @@ export class Sim {
     if (this.paidUsers() >= 100) this.award('pay100');
     if (mrr >= 100000) this.award('mrr100');
     if (rec.wait >= 100 && !p.launched) this.award('waitlist');
-    if (s.history.length >= 4 && s.history.slice(-4).every(x => x.rev > x.cost)) this.award('profit');
     const cac = this.cac(), ltv = this.ltv(); if (cac > 0 && Number.isFinite(cac) && ltv / cac >= 3 && this.paidUsers() >= 20) this.award('unit');
     if (this.runwayWeeks() < 2) s.flags.nearDeath = true; else if (s.flags.nearDeath && this.runwayWeeks() > 12) { this.award('survivor'); s.flags.nearDeath = false; }
     if (s.flags.pivotFrom && this.appeal(s.target) > this.appeal(s.flags.pivotFrom) + .05 && s.history.length > 4) { this.award('pivot'); s.flags.pivotFrom = null; }
@@ -794,6 +814,26 @@ export class Sim {
     s.week++; s.talks = 0; s.flags.meets = 0;
     if (s.week - (s.flags.candWeek ?? 0) >= 4) this.refreshCandidates();
     for (const e of s.inbox) if (e.choices && e.chosen == null && e.until != null && e.until < s.week) { e.chosen = -1; e.result = 'Ви не відповіли вчасно.'; const ev = EVENTS[e.ev]; ev?.expire?.(this, e); }
+
+    if (closePhysicalWeek) {
+      closePhysicalWeek(this);
+      rep.money.revenue = rec.rev;
+    }
+    const pilotStart = s.flags.pilotStart;
+    if (pilotStart != null && rep.week >= pilotStart && rep.week < pilotStart + PILOT_WEEKS) {
+      // Окрема послуга демонстрації. Її оплата не залежить від потоку магазину чи запасу.
+      const rate = s.company.form === 'fop' ? .05 : s.company.form === 'tov' ? .18 : 0;
+      const needed = Math.max(PILOT_PROFIT, PILOT_PROFIT + rec.cost - rec.rev);
+      const fee = Math.ceil(needed / (1 - rate));
+      const tax = Math.floor(fee * rate);
+      s.cash += fee - tax;
+      rec.rev += fee; rec.cost += tax; rec.cash = Math.round(s.cash);
+      rec.pilotFee = fee;
+      rep.money.revenue = rec.rev; rep.money.tax += tax;
+      rep.notes.push('Оплата за демонстрацію продукту: ' + money(fee) + '. Прибуток за тиждень: ' + money(rec.rev - rec.cost) + '.');
+    }
+
+    if (s.history.length >= 4 && s.history.slice(-4).every(x => x.rev > x.cost)) this.award('profit');
 
     /* кінець гри */
     // гроші закінчились: тиждень, щоб урятувати компанію (кредит, інвестиції, скорочення)
