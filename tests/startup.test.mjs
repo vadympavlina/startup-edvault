@@ -597,3 +597,31 @@ test('події фізичного формату: приходять лише 
   const S = newGame({ idea: 'homework', seed: 2 }); S.s.flags.format = 'physical'; S.s.week = 10; const t0 = P.trafficNow(S);
   P.addMod(S, { traffic: .5, until: 11, t: 'тест' }); assert.ok(P.trafficNow(S) < t0 * .6, 'умова знижує потік'); S.s.week = 12; assert.equal(P.trafficNow(S), t0, 'через тиждень спливає');
 });
+
+test('філії: суми за тиждень збігаються з мережею, нові точки не змінюють попередній звіт', async () => {
+  const {shopResults,physicalWeek,openSecond,MAX_SHOPS} = await import('../startupsim/js/physical.js');
+  const {demo,plan} = await import('../startupsim/js/teacher.js');
+  assert.deepEqual(shopResults({rev:10,cost:1}), []);
+  for (const idea of ['plant','homework']) {
+    const S = idea === 'plant' ? demo('physical') : fresh({idea});
+    S.s.flags.format = 'physical';
+    S.s.flags.simStarted = true;
+    for (let i=0;i<32;i++) {
+      plan(S); S.endWeek(physicalWeek);
+      const w = S.s.history.at(-1), rows = shopResults(w);
+      const sum = key => rows.reduce((total,r) => total+r[key],0);
+      assert.equal(rows.length,S.s.phys.points);
+      assert.equal(sum('revenue'),w.rev);
+      assert.equal(sum('cost'),w.cost);
+      assert.equal(sum('profit'),w.rev-w.cost);
+      assert.equal(sum('sales'),w.shopSales ?? w.units);
+      assert.equal(sum('clients'),(w.shopBuyers ?? w.shopSales)+w.shopMissed);
+      assert.equal(sum('demo'),w.pilotFee || 0);
+      if (i===4) {
+        S.s.cash = 10000000;
+        while (S.s.phys.points<MAX_SHOPS) assert.ok(openSecond(S).ok);
+        assert.deepEqual(shopResults(w),rows);
+      }
+    }
+  }
+});
