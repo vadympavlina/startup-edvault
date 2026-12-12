@@ -625,3 +625,36 @@ test('філії: суми за тиждень збігаються з мере�
     }
   }
 });
+
+test('викуп компаній: оплата один раз, зниження конкуренції та відновлення з файлу', async () => {
+  const {cityPlan} = await import('../startupsim/js/city.js');
+  const {rivalSites, tileWhy, phys} = await import('../startupsim/js/physical.js');
+  for (const idea of ['plant','homework','english','booking']) {
+    const S = fresh({idea});
+    S.s.flags.format = idea==='plant'?'physical':'online';
+    const list = S.rivals();
+    assert.equal(list.length,3);
+    assert.equal(cityPlan(S).filter(x=>x.k==='rival').length,3);
+    S.s.cash = 0;
+    assert.equal(S.buyRival(1), false);
+    assert.equal(S.dealBonus(),0);
+    S.s.cash = 120000;
+    assert.equal(S.buyRival(999),false);
+    for (const c of list) {
+      const before = S.s.cash, pressure = S.compOf(S.s.target);
+      assert.equal(S.buyRival(c.id),true);
+      assert.equal(S.buyRival(c.id),false);
+      assert.equal(S.s.cash,before-c.cost);
+      assert.ok(Math.abs(S.compOf(S.s.target)-(pressure-c.weight))<1e-8);
+    }
+    const restored = new Sim(unpackGame(serializeGame(S)).state);
+    assert.equal(restored.dealBonus(),.18);
+    assert.equal(cityPlan(restored).filter(x=>x.owned).length,3);
+    assert.equal(restored.buyRival(2),false);
+    if (idea==='plant') {
+      for (const site of rivalSites(S)) assert.ok(tileWhy(S,...site));
+      phys(S).build = {items:[{i:7,j:0,t:'ad',id:1,lvl:1}]};
+      assert.ok(!rivalSites(S).some(([i,j])=>i===7 && j===0));
+    }
+  }
+});
