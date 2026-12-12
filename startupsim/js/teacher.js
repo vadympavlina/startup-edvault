@@ -127,6 +127,9 @@ export function plan(S) {
     if (openSecond(S).ok) notes.push(step('Відкриваю магазин №'+phys(S).points+' за '+amount(cost),
       'За останні 4 тижні ми в плюсі. Нова точка привабить більше людей. Витрати зростуть на '+amount(rent)+' за тиждень. Після відкриття залишиться запас грошей на два тижні.'));
   }
+  const deal = s.phys?.openedAt === s.week ? null : S.suggestedDeal();
+  if (deal && S.buyRival(deal.id)) notes.push(step('Викупляю «'+deal.name+'» за '+amount(deal.cost),
+    'За чотири тижні ми в плюсі. Залишаю запас на чотири тижні витрат. Нова команда додасть 6% до базового потоку людей. Не кожен з них зробить покупку.'));
   const tired = s.founder.energy < 45, build = p.queue.length && (!S.reqOk() || !S.hasFlag('pay'));
   const story = cityStory(S);
   if (story && !story.picked) {

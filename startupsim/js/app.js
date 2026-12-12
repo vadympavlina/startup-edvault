@@ -882,6 +882,19 @@ document.addEventListener('click', e => {
       if (k === 'liveToggle') return;
     }
   }
+  if (k === 'buyRival') {
+    if (lvTimer) lvStop();
+    const game = S, deal = S.rivals().find(c=>c.id===Number(a.dataset.id));
+    if (!deal || deal.owned || S.s.over || S.s.cash < deal.cost) return;
+    const price = n => Math.round(n).toLocaleString('uk-UA')+' ₴';
+    return confirmBox('Викупити «'+deal.name+'»?', 'Викупити', {
+      sub:'Сплатите '+price(deal.cost)+'. Залишиться '+price(S.s.cash-deal.cost)+'. Будівля стане вашою, а до базового потоку додасться 6%. Скасувати угоду після оплати не можна.'
+    }).then(ok=>{
+      if (!ok || game!==S) return;
+      if (!S.buyRival(deal.id)) return toast('Угода недоступна. Перевірте залишок коштів.', 'bad');
+      save(); render(); toast('«'+deal.name+'» у вашій команді! +6% до базового потоку.', 'good');
+    });
+  }
   if (k === 'endWeek') return liveFf('week');
   if (k === 'liveFf') return liveFf(a.dataset.n);
   if (k === 'liveToggle') { if (LV().run !== 'pause') return lvStop(); if (!lvCan()) return; S.s.flags.weekDone = true; return lvRun('play', Infinity, 1200); }

@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { esc } from './ui.js';
 import { plural } from './sim.js';
 import { activeCrises, cityMood } from './crises.js';
-import { SHOP_SITES, MAP, BUILD, builds, buildInfo, buildCost, tileWhy, demandAt, isRoad } from './physical.js';
+import { rivalSites, SHOP_SITES, MAP, BUILD, builds, buildInfo, buildCost, tileWhy, demandAt, isRoad } from './physical.js';
 
 const W = 960, H = 600, N = 10, TW = 84, TH = 42, OX = 480, OY = 84, SLAB = 22;
 const px = (i, j) => [OX + (i - j) * TW / 2, OY + (i + j) * TH / 2];
@@ -60,8 +60,12 @@ export function cityPlan(S) {
   if (phys || S.hasFlag?.('infra') || S.activeUsers() > 2000) out.push({ k: 'srv', h: phys ? 44 : 56 });
   out.push({ k: 'mkt', h: 48 + Math.min(3, mktN + (ads > 0 ? 1 : 0)) * 6 });
   out.push({ k: 'sup', h: 36 + Math.min(3, cnt('support')) * 5 }); // і підтримка є завжди: щоб було де найняти першу людину
-  const strength = Math.min(1, S.compOf ? S.compOf(s.target) : 0), top = [...(S.I.competitors || [])].sort((a, b) => (b.seg?.[s.target] || 0) - (a.seg?.[s.target] || 0))[0];
-  out.push({ k: 'rival', h: 40 + Math.round(strength * 50), lab: top ? top.t : 'Конкурент', strength });
+  const sites = rivalSites(S);
+  for (const c of S.rivals()) {
+    out.push({ k:'rival', branch:c.id, ...(c.id===1 ? {} : {at:sites[c.id-1]}),
+      col:c.owned ? '#159777' : ['#b44a50','#bd643e','#994878','#9c4565'][c.id-1],
+      h:[56,62,48,42][c.id-1], lab:c.name, owned:c.owned, strength:c.owned ? 0 : c.weight });
+  }
   if (phys && s.phys?.points > 1) {
     out.find(b => b.k === 'app').branch = 1;
     SHOP_SITES.slice(0, s.phys.points - 1).forEach((at,i) =>
@@ -71,7 +75,7 @@ export function cityPlan(S) {
 }
 const position = b => b.at || SP(b.k).at;
 const depth = b => position(b)[0] + position(b)[1];
-const buildingId = b => b.at ? 'shop'+b.branch : b.k;
+const buildingId = b => b.at ? b.k+b.branch : b.k;
 
 const C = { tool: '', heat: false, build: [], ht: null, htWhy: '', fmt: 'online', raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], cars: [], carAcc: 0, pend: false, crises: [], mood: '', rain: [], leave: [], leaveAcc: 0 };
 export function cityCelebrate() { // конфеті над містом: щойно виконана місія чи готова функція
@@ -87,10 +91,10 @@ export function cityMarkup(S) {
   const { level, unlocked, walkers, cars } = cityProgress(S);
   const shops = ON() ? 0 : plan.filter(b => b.k === 'app').length;
   const main = plan.filter(b => !b.at);
-  const placeName = b => SP(b.k).n + (b.k === 'app' && shops > 1 ? ' ×'+shops : '');
+  const placeName = b => b.k === 'rival' ? 'Компанії ×'+S.rivalCount : SP(b.k).n + (b.k === 'app' && shops > 1 ? ' ×'+shops : '');
   const places = { hq:'building', app:ON()?'laptop':'tag', dev:ON()?'code':'wrench', srv:ON()?'cube':'box', mkt:'megaphone', sup:ON()?'headset':'fast', rival:'target' };
   const lab = `Рівень ${level+1}. ${unlocked.join(', ')} Місто компанії «${S.s.company.name}»: ${main.map(p => placeName(p).toLowerCase()).join(', ')}. У команді ${people} ${plural(people, 'людина', 'людини', 'людей')}.`;
-  return `<canvas class="lv-scene lv-city" width="${W}" height="${H}" role="img" aria-label="${esc(lab)}" data-shops="${shops}" data-level="${level+1}" data-walkers="${walkers}" data-cars="${cars}" data-people="${people}" data-b="${plan.map(p => p.k).join(',')}"></canvas>
+  return `<canvas class="lv-scene lv-city" width="${W}" height="${H}" role="img" aria-label="${esc(lab)}" data-rivals="${S.rivalCount}" data-owned="${plan.filter(b=>b.owned).length}" data-shops="${shops}" data-level="${level+1}" data-walkers="${walkers}" data-cars="${cars}" data-people="${people}" data-b="${plan.map(p => p.k).join(',')}"></canvas>
     <ul class="sr-only lv-places" aria-label="Будівлі компанії">${main.map(p => `<li><button type="button" data-act="bp" data-k="${p.k}" style="--place:${SP(p.k).c}">${icon(places[p.k],19)}<span>${esc(placeName(p))}</span></button></li>`).join('')}</ul>`;
 }
 
@@ -267,8 +271,8 @@ function roofP(b, g, top) {
 }
 function roofR(b, g, top) {
   const [x, y] = top;
-  cx.fillStyle = '#e9ecf3'; cx.fillRect(x - 1.2, y - 24, 2.4, 24); poly([[x + 1.2, y - 24], [x + 16 + Math.sin(C.t * 3) * 2, y - 20], [x + 1.2, y - 14]], '#c0392b');
-  poly([[x - 16, y - 4], [x + 16, y + 10], [x + 16, y + 3], [x - 16, y - 11]], '#3a1f1f'); cx.fillStyle = '#ffd34d'; cx.font = 'bold 9px system-ui'; cx.textAlign = 'center'; cx.fillText('АКЦІЯ', x, y + 3);
+  cx.fillStyle = '#e9ecf3'; cx.fillRect(x - 1.2, y - 24, 2.4, 24); poly([[x + 1.2, y - 24], [x + 16 + Math.sin(C.t * 3) * 2, y - 20], [x + 1.2, y - 14]], b.owned ? '#30d698' : '#e63c50');
+  poly([[x - 16, y - 4], [x + 16, y + 10], [x + 16, y + 3], [x - 16, y - 11]], b.owned ? '#115344' : '#3a1f1f'); cx.fillStyle = '#ffd34d'; cx.font = 'bold 9px system-ui'; cx.textAlign = 'center'; cx.fillText(b.owned ? 'НАШІ' : 'АКЦІЯ', x, y + 3);
 }
 function roof(b, g, top, nf) {
   if (b.k === 'rival') return roofR(b, g, top);
@@ -333,16 +337,17 @@ function building(b, grow, nf) {
   if (C.fmt === 'physical' && b.k === 'app') shopFront(g, nf); else if (C.fmt === 'physical' && b.k === 'srv') whDoors(g); else windows(g, { at }, nf);
   poly([lf(g, .4, 5), lf(g, .6, 5), lf(g, .6, 19), lf(g, .4, 19)], '#2b3245'); poly([lf(g, .4, 19), lf(g, .6, 19), lf(g, .6, 22), lf(g, .4, 22)], '#fff');
   if (b.at && !b.branch) return; // фонові будинки без підписів та дій компанії
-  const top = [g.cxm, g.cym - Hh - 4]; roof({ k: b.k }, g, top, nf);
+  const top = [g.cxm, g.cym - Hh - 4]; roof(b, g, top, nf);
   if (C.hov === b.k && C.hoverBranch === b.branch) { cx.strokeStyle = 'rgba(255,255,255,.95)'; cx.lineWidth = 2.4; cx.beginPath(); cx.moveTo(g.L[0], g.L[1] - 5); cx.lineTo(g.L[0], g.L[1] - Hh - 4); cx.lineTo(g.T[0], g.T[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - Hh - 4); cx.lineTo(g.R[0], g.R[1] - 5); cx.stroke(); cx.lineWidth = 1; }
   label(b, top[0], top[1] - (b.k === 'app' ? (ON() ? 46 : 30) : b.k === 'hq' ? 44 : b.k === 'mkt' ? 46 : 34), col);
 }
 function label(b, x, y, col) {
-  const sp = SP(b.k), lab = b.branch ? 'Магазин №'+b.branch : b.k === 'hq' && b.lab ? (b.lab.length > 17 ? b.lab.slice(0, 16) + '…' : b.lab) : sp.n + (b.build ? ' (скоро)' : '');
+  const sp = SP(b.k), lab = b.k === 'rival' ? (b.owned ? '✓ ' : '') + b.lab : b.branch ? 'Магазин №'+b.branch : b.k === 'hq' && b.lab ? (b.lab.length > 17 ? b.lab.slice(0, 16) + '…' : b.lab) : sp.n + (b.build ? ' (скоро)' : '');
   cx.font = '700 13px Rubik, system-ui, sans-serif'; const w = cx.measureText(lab).width + 16;
+  if (b.branch || b.k === "app") b.labelBox = { x, y, half:w/2 };
   cx.globalAlpha = C.hov === b.k && C.hoverBranch === b.branch ? 1 : .92; cx.fillStyle = ON() ? '#0e1733' : '#fff'; rr(x - w / 2, y - 10, w, 20, 10); cx.fill(); cx.strokeStyle = col || sp.c; cx.lineWidth = 1.6; cx.stroke(); cx.lineWidth = 1;
   cx.fillStyle = ON() ? '#eaf1ff' : '#1d2330'; cx.textAlign = 'center'; cx.fillText(lab, x, y + 4); cx.globalAlpha = 1;
-  const cr = C.crises.find(c => c.at === b.k); if (cr) { const bx = x - w / 2 - 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = cr.tone === 'good' ? '#1f9d6a' : '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
+  const cr = b.owned ? null : C.crises.find(c => c.at === b.k); if (cr) { const bx = x - w / 2 - 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = cr.tone === 'good' ? '#1f9d6a' : '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
   if (b.k === 'hq' && C.L && C.pend) { const bx = x + w / 2 + 6, by = y - 2 + Math.sin(C.t * 6) * 2; cx.fillStyle = '#d64545'; cx.beginPath(); cx.arc(bx, by, 9, 0, 7); cx.fill(); cx.fillStyle = '#fff'; cx.font = 'bold 12px system-ui'; cx.fillText('!', bx, by + 4); }
 }
 const candy = ['#ff5275', '#ffbf32', '#36d9c2', '#a985ff', '#55baff'];
@@ -481,7 +486,7 @@ function draw() {
   if (C.fmt !== 'physical') C.pk.forEach(p => { p.tr.forEach((q, k) => { const [x, y] = px(q[0], q[1]); cx.globalAlpha = (k + 1) / p.tr.length * .5; cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 2.8, 0, 7); cx.fill(); }); cx.globalAlpha = 1; const [x, y] = px(p.i, p.j); cx.save(); cx.shadowColor = '#6ee7ff'; cx.shadowBlur = 12; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y + TH / 2, 4.6, 0, 7); cx.fill(); cx.restore(); cx.fillStyle = '#6ee7ff'; cx.beginPath(); cx.arc(x, y + TH / 2, 3.2, 0, 7); cx.fill(); });
   if (!ON() && (C.tool || C.heat)) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { if (isRoad(i, j) || POND.includes(i + ',' + j) || HOUSES.some(h => h[0] === i && h[1] === j)) continue; poly(dia(i, j), `rgba(255,120,20,${(demandAt(i, j) * .55).toFixed(2)})`); }
   const bAt = new Set(C.build.map(x => x.i + ',' + x.j));
-  if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: depth(b), b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => { if (!plan.some(b => b.at && b.at[0] === h[0] && b.at[1] === h[1])) items.push({ z: h[0] + h[1] + .01, h }); }); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
+  if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: depth(b), b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j) && !plan.some(b=>b.at && b.at[0]===o.i && b.at[1]===o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => { if (!plan.some(b => b.at && b.at[0] === h[0] && b.at[1] === h[1])) items.push({ z: h[0] + h[1] + .01, h }); }); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
   streetLife(items);
   items.sort((a, b) => a.z - b.z);
   items.forEach(it => { if (it.district) building(it.district, 1, nf); else if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(buildingId(it.b)) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
@@ -506,7 +511,12 @@ function draw() {
 
 const PCOL = ['#3d5afe', '#e8833a', '#1f9d6a', '#c0508f', '#6a5acd', '#2aa3b8'], HR = ['#2b2118', '#5a3a22', '#c9a24a', '#1d2330'];
 function spawnLeave() {
-  const path = [[5, 5], [4, 5], [3, 5], [2, 5], [1, 5], [1, 6], [1, 7], [1, 8]];
+  const rivals = C.plan.filter(b=>b.k==='rival' && !b.owned && b.strength>0);
+  if (!rivals.length) return;
+  const [x,y] = position(rivals[Math.floor(Math.random()*rivals.length)]);
+  const path = [[5,5]];
+  for (let i=5;i!==x;) path.push([i+=Math.sign(x-i),5]);
+  for (let j=5;j!==y;) path.push([x,j+=Math.sign(y-j)]);
   C.leave.push({ path, k: 0, t: 0, i: 5, j: 5, col: '#8d94a3', hair: '#444', ph: Math.random() * 6, spd: 1.2 + Math.random() * .3 });
 }
 function spawn() {
@@ -532,7 +542,7 @@ function step(d) {
   C.acc += d * (launched ? clamp(.25 + vt / 120, .25, 2.4) : 0); while (C.acc >= 1 && C.people.length < 40) { C.acc--; spawn(); } C.acc = Math.min(C.acc, 1);
   const ph = C.fmt === 'physical', incoming = ph && (S.s.phys?.incoming || 0) > 0;
   C.pkAcc += d * (ph ? (incoming ? .5 : .06) : hasSrv ? 1.1 : 0); while (C.pkAcc >= 1) { C.pkAcc--; C.pk.push(ph ? { path: [[9, 5], [8, 5], [7, 5], [6, 5], [5, 5], [4, 5], [4, 4]], k: 0, t: 0, i: 9, j: 5, tr: [] } : { path: [[7, 3], [7, 4], [7, 5], [6, 5], [5, 5], [4, 5], [4, 4]], k: 0, t: 0, i: 7, j: 3, tr: [] }); }
-  const rv = C.plan.find(b => b.k === 'rival'), rs = rv?.strength || 0;
+  const rs = Math.min(1, C.plan.reduce((n,b)=>n+(b.strength || 0),0));
   C.leaveAcc += d * rs * .5; while (C.leaveAcc >= 1 && C.leave.length < 8) { C.leaveAcc--; spawnLeave(); } C.leaveAcc = Math.min(C.leaveAcc, 1);
   C.leave.forEach(p => mv(p, d, p.spd)); C.leave = C.leave.filter(p => p.k < p.path.length - 1);
   C.people.forEach(p => mv(p, d, p.spd));
@@ -563,15 +573,16 @@ function onMove(e) {
     if (C.reduce) draw(); return;
   }
   let hit = null; C.hoverBranch = null;
-  if (!ON()) for (const b of C.plan) {
-    if (b.k !== 'app' || b.build) continue;
-    const [sx,sy] = px(...position(b));
-    if (Math.abs(x-sx) <= 48 && Math.abs(y-(sy+TH/2-b.h-34)) <= 11) { hit = b.k; C.hoverBranch = b.branch; }
+  for (const b of C.plan) {
+    const box = b.labelBox;
+    if (box && Math.abs(x-box.x)<=box.half && Math.abs(y-box.y)<=10) {
+      hit = b.k; C.hoverBranch = b.branch;
+    }
   }
   [...C.build].sort((a, b) => b.i + b.j - a.i - a.j).forEach(b => { if (hit) return; const g = geo(b.i, b.j, bHeight(b) + 4, b.t === 'ad' ? 1.5 : 5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) hit = 'b:' + b.id; });
   if (!hit) [...C.plan].sort((a, b) => depth(b) - depth(a)).forEach(b => { if (hit) return; const at = position(b), g = geo(at[0], at[1], b.h + 4, 4.5); if (inPoly([g.L, [g.L[0], g.L[1] - g.H], [g.T[0], g.T[1] - g.H], [g.R[0], g.R[1] - g.H], g.R, g.B], x, y)) { hit = b.k; C.hoverBranch = b.branch; } });
   C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
   const tip = C.tipEl; if (!tip) return;
-  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(SP(hit).n + (C.hoverBranch ? ' №'+C.hoverBranch : ''))}</b>${esc(SP(hit).d)}`; } else tip.hidden = true;
+  if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(hit === 'rival' ? C.plan.find(b=>b.k===hit && b.branch===C.hoverBranch).lab : SP(hit).n + (C.hoverBranch ? ' №'+C.hoverBranch : ''))}</b>${esc(hit === 'rival' ? (C.S.ownsRival(C.hoverBranch) ? 'Ваша компанія · +6% до потоку' : 'Переглянути ціну викупу') : SP(hit).d)}`; } else tip.hidden = true;
   if (C.reduce) draw();
 }

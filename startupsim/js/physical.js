@@ -198,7 +198,12 @@ export const hasStore = S => builds(S).items.some(x => x.t === 'store');
 export const workCut = S => Math.min(.3, builds(S).items.filter(x => x.t === 'work').reduce((a, x) => a + .1 * x.lvl, 0));
 export const trafficBoost = S => 1 + Math.min(.35, builds(S).items.reduce((a, x) => a + (BUILD[x.t].gain ? BUILD[x.t].gain * (.5 + demandAt(x.i, x.j)) * x.lvl : 0), 0));
 export const upkeepNow = S => builds(S).items.reduce((a, x) => a + Math.round(buildCost(S, x.t) * UPKEEP * x.lvl), 0);
-export const tileWhy = (S, i, j) => blocked(i, j) ? (isRoad(i, j) ? 'Тут дорога.' : MAP.POND.includes(i + ',' + j) ? 'Тут ставок.' : 'Ця ділянка зайнята.') : builtAt(S, i, j) ? 'Тут уже стоїть споруда.' : '';
+// Зберігаємо споруди зі старих файлів, переносячи офіс на запасну ділянку.
+export function rivalSites(S) {
+  const occupied = (i,j) => S.s.flags.format === 'physical' && Array.isArray(S.s.phys?.build?.items) && S.s.phys.build.items.some(x => x?.i===i && x.j===j);
+  return [[1,8], occupied(7,0) ? [8,4] : [7,0], occupied(3,0) ? [0,1] : [3,0], occupied(0,4) ? [8,8] : [0,4]].slice(0,S.rivalCount);
+}
+export const tileWhy = (S, i, j) => blocked(i, j) || rivalSites(S).some(([a,b])=>a===i && b===j) ? (isRoad(i, j) ? 'Тут дорога.' : MAP.POND.includes(i + ',' + j) ? 'Тут ставок.' : 'Ця ділянка зайнята.') : builtAt(S, i, j) ? 'Тут уже стоїть споруда.' : '';
 export function buildAt(S, k, i, j) {
   if (!BUILD[k] || !buildTypes(S).includes(k)) return { ok: false, msg: 'Цього тут не збудувати.' };
   const why = tileWhy(S, i, j); if (why) return { ok: false, msg: why };

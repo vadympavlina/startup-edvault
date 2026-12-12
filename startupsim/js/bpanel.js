@@ -152,17 +152,32 @@ function mkt(S) {
   ${info('Рекламу варто підкріпити продуктом: без запуску гроші йдуть даремно. Оголошення й блогери за тиждень: ' + money(total) + '.')}
   ${people(S, ['mkt', 'sales'], 'маркетинг і продажі')}`;
 }
-function rival(S) {
-  const s = S.s, k = s.target, G = S.seg(k), list = (S.I.competitors || []).map(c => ({ t: c.t, w: c.seg?.[k] || 0, price: c.price })).sort((a, b) => b.w - a.w);
-  const press = (s.comp[k] || 0) > 0, ap = S.appeal(k), str = Math.min(1, S.compOf(k));
-  return `<div class="cb-ts">${tile('Сила ринку', pct(str), str > .5 ? 'bad' : '')}${tile('Ваша привабливість', pct(ap), ap > .4 ? 'good' : '')}${tile('Тиск зараз', press ? 'є' : 'нема', press ? 'bad' : 'good')}</div>
-  ${sec('Що можна зробити')}${choices(
-    option('bpCut','Знизити ціну на 10%','Покупцям доступніше, але за кожен продаж отримаєте менше.',{note:money(s.price[k]) + ' → ' + money(Math.round(s.price[k]*.9)), disabled:!s.price[k] || S.modelOf(k) === 'free'}),
-    linkCard('dev','Покращити продукт','Додайте щось корисне без зниження ціни.'),
-    linkCard('mkt','Розповісти про себе','Запросіть більше людей на безкоштовний фестиваль.')
-  )}
-  ${sec('Хто бореться за «' + G.short + '»')}${list.length ? list.map(c => `<div class="cb-f"><div><b>${esc(c.t)}</b><div class="cb-bar"><i style="width:${Math.round(Math.min(1, c.w) * 100)}%;background:#8a3a3a"></i></div><small>${c.w ? 'сила ' + pct(Math.min(1, c.w)) : 'вас не торкається'}${c.price ? ', ціна ' + money(c.price) : ', безкоштовно'}</small></div></div>`).join('') : info('Прямих конкурентів не видно.')}
-`;
+const dealMoney = n => Math.round(n).toLocaleString('uk-UA')+' ₴';
+function rival(S, branch) {
+  const s = S.s, k = s.target, list = S.rivals(), c = list.find(x=>x.id===branch) || list[0];
+  const count = list.filter(x=>x.owned).length, left = s.cash-c.cost;
+  const pressure = Math.max(0,S.compOf(k));
+  const tabs = list.map(x=>`<button type="button" class="btn sm ${x.id===c.id?'primary':'ghost'}" style="flex:1;padding-inline:6px"
+    data-act="bp" data-k="rival" data-branch="${x.id}" aria-pressed="${x.id===c.id}">${x.owned?'✓ ':''}${x.name}</button>`).join('');
+  const why = c.weight ? 'Конкуренція за групу «'+S.seg(k).short+'» знизиться з '+pct(pressure)+' до '+pct(Math.max(0,pressure-c.weight))+'.' :
+    'Ця команда працює з іншими покупцями. Після викупу про вас дізнається більше людей.';
+  return `<div class="row gap wrap" role="group" aria-label="Компанії міста">${tabs}</div>
+    <div class="cb-l" data-company="${c.id}">
+      <b>${icon('building',17)} ${esc(c.product)}</b>
+      ${c.owned ? `<p>✓ У вашій команді з тижня ${c.week+1}. Будівля позначена зеленим прапорцем.</p>` :
+        `<p>${esc(why)}</p>`}
+      <p>Кожна придбана компанія додає 6% до базового потоку людей. Продажі залежать від вашої пропозиції.</p>
+      ${c.owned ? '' : option('buyRival','Викупити за '+dealMoney(c.cost),
+        left<0?'Ще потрібно '+dealMoney(-left):'Після угоди залишиться '+dealMoney(left)+'.',
+        {id:c.id,disabled:left<0 || !!s.over,note:left<0?'Накопичте кошти':left<S.fixedCosts()*2?'Обережно, залишиться мало коштів':'Разова оплата · без оренди'})}
+    </div>
+    <div class="cb-ts">${tile('У команді',count+' з '+list.length)}${tile('До потоку','+'+pct(S.dealBonus()),'good')}${tile('На рахунку',money(s.cash))}</div>
+    ${info(count===list.length?'Усі компанії міста вже з вами! Тепер зосередьтеся на якості й продажах.':'Натисніть назву компанії, щоб порівняти умови. Викуп можна відкласти.')}
+    ${sec('Як іще залучити клієнтів')}${choices(
+      option('bpCut','Знизити ціну на 10%','Покупцям доступніше, але за кожен продаж отримаєте менше.',{note:money(s.price[k]) + ' → ' + money(Math.round(s.price[k]*.9)), disabled:!s.price[k] || S.modelOf(k) === 'free'}),
+      linkCard('dev','Покращити продукт','Додайте щось корисне без зниження ціни.'),
+      linkCard('mkt','Розповісти про себе','Запросіть більше людей на безкоштовний фестиваль.')
+    )}`;
 }
 function sup(S) {
   const team = S.s.team.filter(m => !m.leaving && m.role === 'support'), u = S.activeUsers();
@@ -263,7 +278,12 @@ export function buildingPanel(S, key, branch = 1) {
     b.n += ' №'+branch;
     b.d = 'Результати цієї точки та налаштування всієї мережі.';
   }
-  const body = shop ? shopP(S,branch) : (phy ? BODY_P : BODY)[key](S);
+  if (key === 'rival') {
+    const c = S.rivals().find(x=>x.id===branch) || S.rivals()[0];
+    b.n = (c.owned ? 'Ваша компанія' : 'Конкурент')+' «'+c.name+'»';
+    if (c.owned) b.c = '#159777';
+  }
+  const body = key === 'rival' ? rival(S,branch) : shop ? shopP(S,branch) : (phy ? BODY_P : BODY)[key](S);
   const hint = phy && PHP[key] && ['app','srv','sup'].includes(key) ? b.d : purposes[key];
   return `<aside class="lv-side cb" aria-label="${esc(b.n)}" style="--bc:${b.c}">
     <header class="cb-h0"><h2>${esc(b.n)}</h2><p>${esc(hint)}</p><button class="ib cb-x" data-act="bpClose" aria-label="Закрити панель">${icon('x', 18)}</button></header>
@@ -286,7 +306,7 @@ export function upgradeAdvice(S, ids) {
   return { id, why:'Це одне з найшвидших покращень серед доступних.' };
 }
 
-export function buildingAdvice(S, key) {
+export function buildingAdvice(S, key, branch = 1) {
   const s = S.s, p = s.product, shop = s.flags.format === 'physical';
   const last = s.history.at(-1), loss = last && last.cost > last.rev;
   const low = s.cash < 4000 || S.runwayWeeks() < 8 || loss;
@@ -372,6 +392,8 @@ export function buildingAdvice(S, key) {
     return visit('hq','Почути клієнтів','Розмови допоможуть зрозуміти, якої підтримки бракує.');
   }
   if (key === 'rival') {
+    const deal = S.suggestedDeal();
+    if (deal?.id === branch) return pick('buyRival','Після угоди вистачить грошей на чотири тижні роботи за нинішніх витрат.',{id:deal.id});
     const price = s.price[s.target];
     if (p.launched && !low && S.modelOf(s.target) !== 'free' && S.priceF() < .3 && Math.round(price*.9) < price)
       return pick('bpCut','Покупцям дорого. Знижка може допомогти, але кожен продаж принесе менше.');
@@ -382,7 +404,7 @@ export function buildingAdvice(S, key) {
 
 // Порада веде до картки, але не натискає її за гравця.
 export function showAdvice(S, key, panel) {
-  const advice = buildingAdvice(S,key);
+  const advice = buildingAdvice(S,key,Number(panel.querySelector('[data-company]')?.dataset.company) || 1);
   if (!advice) return;
   const header = panel.closest('.cb').querySelector('.cb-h0');
   const { act, attrs, title, why } = advice;

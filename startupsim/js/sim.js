@@ -167,7 +167,44 @@ export class Sim {
   reqOk(k = this.s.target) { return (this.seg(k).requires || []).every(f => this.has(f)); }
   missingReq(k = this.s.target) { return (this.seg(k).requires || []).filter(f => !this.has(f)); }
   qF() { return .55 + .45 * this.s.product.quality / 100; }
-  compOf(k) { return sum(this.I.competitors.map(c => c.seg[k] || 0)) + (this.s.comp[k] || 0); }
+  // Номери компаній прив'язані до сценарію і не змінюються при зміні аудиторії.
+  get rivalCount() { return Math.max(3, Math.min(4, this.I.competitors.length)); }
+  ownsRival(id) { return Number.isInteger(this.s.deals?.[id]?.week); }
+  rivals() {
+    const names = ['Іскра','Орбіта','Хвиля','Маяк'];
+    return Array.from({length:this.rivalCount}, (_,i) => {
+      const id = i+1, c = this.I.competitors[i], seg = c?.seg || {};
+      const strength = Math.max(0,...Object.values(seg));
+      return {id, name:names[i], product:c?.t || ['Місцеві замовлення','Сервіс доставки','Клуб покупців'][i],
+        cost:15000 + Math.round(strength*40)*1000 + i*2000, weight:seg[this.s.target] || 0,
+        owned:this.ownsRival(id), week:this.s.deals?.[id]?.week};
+    });
+  }
+  compOf(k) {
+    return sum(this.I.competitors.map((c,i) => this.ownsRival(i+1) ? 0 : c.seg[k] || 0)) + (this.s.comp[k] || 0);
+  }
+  dealBonus() {
+    let count = 0;
+    for (let id=1;id<=this.rivalCount;id++) if (this.ownsRival(id)) count++;
+    return .06 * count;
+  }
+  buyRival(id) {
+    const c = this.rivals().find(x => x.id === id), s = this.s;
+    if (!c || c.owned || s.over || !(s.cash >= c.cost)) return false;
+    s.cash -= c.cost;
+    (s.deals ||= {})[id] = {week:s.week,cost:c.cost};
+    this.log('Компанія «'+c.name+'» приєдналася до нас за '+money(c.cost)+'. Ще +6% до базового потоку.');
+    return true;
+  }
+  suggestedDeal() {
+    const s = this.s, recent = s.history.slice(-4);
+    if (s.over || !s.product.launched || s.week < 8 || recent.length < 4 || recent.some(w=>w.grant)
+        || this.rivals().some(c => c.owned && s.week - c.week < 5)) return null;
+    const expenses = sum(recent.map(w=>w.cost));
+    if (sum(recent.map(w=>w.rev)) <= expenses) return null;
+    return this.rivals().filter(c=>!c.owned && s.cash-c.cost >= Math.max(30000,expenses))
+      .sort((a,b)=>b.weight-a.weight || a.cost-b.cost)[0] || null;
+  }
   appeal(k = this.s.target) {
     const g = this.seg(k);
     return clamp(g.pain * (.2 + .8 * this.fit(k)) * this.qF() * (1 - clamp(this.compOf(k), 0, 1) * .4) * (this.reqOk(k) ? 1 : .7) - this.s.product.bugs * .0015, 0, 1);
@@ -667,12 +704,13 @@ export class Sim {
     if (this.hasFlag('pay') && s.company.form === 'none' && s.product.launched) rep.notes.push('Оплата не працює: компанію не зареєстровано (ФОП або ТОВ). Гроші від клієнтів не надходять.');
     const act0 = this.activation();
     const weeksAfterPilot = s.flags.pilotStart == null ? -1 : s.week - s.flags.pilotStart - PILOT_WEEKS;
+    const reach = 1 + this.dealBonus();
     let renewed = 0;
     for (const k of this.segIds) {
       const g = this.seg(k), u = s.users[k], m = this.modelOf(k), a = this.appeal(k), pF = this.priceF(k);
       const store = this.payOf(k).visits && s.product.launched ? this.payOf(k).visits : 1;
       const sat = this.saturation(k);
-      const V = sum(Object.values(visits[k])) * sea * accel * (k === tg ? this.promoVisits() : 1) * store * sat;
+      const V = sum(Object.values(visits[k])) * sea * accel * (k === tg ? this.promoVisits() : 1) * store * sat * reach;
       const boost = 1.12 * this.trustM(k) * this.flSignup(), pc = this.promoConv() * this.payOk(k);
       // A/B-тест лендінгу ділить цільовий трафік навпіл
       let lm = this.landingM();
