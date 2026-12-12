@@ -1,25 +1,25 @@
-// Симулятор стартапу · презентація «Мій шлях»: один самодостатній HTML-файл (слайди 1920×1080, стиль «Журнал»-колаж).
-// Кольори презентації береться з брендингу учня (головний і другий колір логотипу) з автоматичним підбором читабельних
-// відтінків. deckData збирає все, що учень зробив від першого етапу до кінця симуляції; deckHtml робить сторінку з
-// анімаціями (поява, маркер, дорога, кільця, конфеті), навігацією (стрілки, пробіл, F, O) і оглядом слайдів.
-// Увесь текст учня проходить через esc, кольори — лише перевірені #rrggbb.
+// Самодостатня HTML-презентація. Горизонтальні слайди 16:9 та рухома верстка на телефоні.
 import { STAGES } from './stages.js';
 import { exOf, exDone, exStars } from './ex-core.js';
 import { logoSvg } from './logo.js';
 import { finaleData, finaleHead } from './finale.js';
-import { plural, WEEKS } from './sim.js';
+import { plural } from './sim.js';
 import { esc } from './ui.js';
-import { themeOf } from './deck-theme.js';
+import { themeOf, mix } from './deck-theme.js';
 
 /* ═════════ дані ═════════ */
 const SKIP = /^(img|imgS|imgO|tab|id|seed|c1|c2|fg|mono|font|layout|shape|sym|style|bg|ed|ang|scale|upper|track|useImg|imgFit|useMono|t|n|sel|open)$/;
 function said(S, e) {
   const d = S.s.ex?.d?.[e.id], out = [];
+  if (e.id === 'usp') {
+    const gain = d?.[d.pick]?.gain;
+    return typeof gain === 'string' && gain.trim() ? [gain.trim()] : [];
+  }
   const walk = (o, depth) => {
     if (!o || typeof o !== 'object' || depth > 2 || out.length >= 2) return;
     for (const [k, v] of Array.isArray(o) ? o.entries() : Object.entries(o)) {
       if (out.length >= 2) return;
-      if (typeof v === 'string') { const t = v.trim(); if (!SKIP.test(String(k)) && t.length >= 14 && t.length <= 170 && !/^(data:|#|https?:)/.test(t) && /\s/.test(t) && !out.includes(t)) out.push(t); }
+      if (typeof v === 'string') { const t = v.trim(); if (!SKIP.test(String(k)) && t.length >= 14 && t.length <= 300 && !/^(data:|#|https?:)/.test(t) && /\s/.test(t) && !out.includes(t)) out.push(t); }
       else if (v && typeof v === 'object') walk(v, depth + 1);
     }
   };
@@ -50,67 +50,189 @@ export function deckData(S) {
 }
 
 /* ═════════ стилі ═════════ */
-const THEME = t => `:root{--c1:${t.c1};--c2:${t.c2};--ink:${t.ink};--paper:${t.paper};--mk:${t.mk};--acc:${t.acc};--acc-ink:${t.accInk};--n1:${t.n1};--n2:${t.n2};--hand:${t.hand};--grey:${t.grey};--line:${t.line}}`;
+const questions = [
+  'Яку проблему розв’язує наш продукт?',
+  'Для кого ми створюємо бренд?',
+  'Чому клієнти оберуть саме нас?',
+  'Яка ціна покриє витрати й дасть прибуток?',
+  'Де знайти гроші на розвиток?',
+  'Як про нас дізнаються перші клієнти?',
+  'Хто за що відповідає в команді?',
+  'Як знайти замовника для своїх послуг?',
+  'Як приймати оплату й залучати інвестиції?',
+  'Як захистити назву компанії та дані клієнтів?'
+];
+const THEME = t => `:root{--muted:${mix(t.ink,"#ffffff",.27)};--depth:${mix(t.c1,"#242044",.66)};--night:${mix(t.ink,"#151435",.65)};--glow:${mix(t.c1,"#6451db",.51)};--flare:${mix(t.c2,"#f78cd3",.48)};--c1:${t.c1};--c2:${t.c2};--ink:${t.ink};--paper:${t.paper};--mk:${t.mk};--acc:${t.acc};--acc-ink:${t.accInk};--n1:${t.n1};--n2:${t.n2};--hand:${t.hand};--grey:${t.grey};--line:${t.line}}`;
 const CSS = `
-*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%;background:#e8e5dd;overflow:hidden;font-family:'Golos Text',system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
-.stage{position:fixed;left:50%;top:50%;width:1920px;height:1080px;transform-origin:center;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23n)'/%3E%3C/svg%3E");overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.25)}
-.slide{position:absolute;inset:0;padding:90px 120px 120px;visibility:hidden;opacity:0;transition:opacity .55s ease,transform .65s cubic-bezier(.2,.7,.2,1),visibility 0s .65s}
-.slide.on{visibility:visible;opacity:1;transform:none!important;transition:opacity .55s ease,transform .65s cubic-bezier(.2,.7,.2,1)}
-.slide.before{transform:translateX(-90px)}.slide.after{transform:translateX(90px)}
-.ab{position:absolute}h1,h2,.big{font-family:Rubik,'Golos Text',system-ui,sans-serif}
-.k{font:800 22px Rubik,sans-serif;letter-spacing:.24em;text-transform:uppercase;color:var(--grey)}
-.hand{font-family:Caveat,cursive;font-weight:700}
-.rule{height:8px;background:var(--ink);transform-origin:left;transform:scaleX(0)}.on .rule{animation:draw .9s .1s cubic-bezier(.2,.7,.2,1) forwards}
-.r{opacity:0;transform:translateY(34px)}.on .r{animation:up .8s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:calc(var(--d,0)*110ms + .2s)}
-.mk{background:linear-gradient(var(--mk),var(--mk)) no-repeat 0 86%/0% 52%;padding:0 .12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}.on .mk{animation:sweep .9s .5s cubic-bezier(.2,.7,.2,1) forwards}
-.draw{stroke-dasharray:1;stroke-dashoffset:1}.on .draw{animation:dash 1.8s .4s cubic-bezier(.3,.6,.2,1) forwards}
-.pop{opacity:0;transform:scale(.4)}.on .pop{animation:pop .5s cubic-bezier(.3,1.6,.5,1) forwards;animation-delay:calc(var(--d,0)*90ms + .5s)}
-.stick{opacity:0;transform:translateY(-40px) rotate(calc(var(--rot,0deg) + 14deg)) scale(1.18)}.on .stick{animation:stick .6s cubic-bezier(.3,1.4,.5,1) forwards;animation-delay:calc(var(--d,0)*130ms + .5s)}
-.drop{opacity:0;transform:translateY(-120px) rotate(calc(var(--rot,0deg) - 10deg))}.on .drop{animation:drop .8s cubic-bezier(.3,1.3,.5,1) forwards;animation-delay:calc(var(--d,0)*130ms + .3s)}
-.ringf{stroke-dashoffset:314}.on .ringf{animation:ringf 1.5s calc(var(--d,0)*140ms + .5s) cubic-bezier(.3,.6,.2,1) forwards}
-.fadein{opacity:0}.on .fadein{animation:fadein 1.1s 1.2s forwards}
-@keyframes up{to{opacity:1;transform:none}}@keyframes sweep{to{background-size:100% 52%}}@keyframes draw{to{transform:scaleX(1)}}@keyframes dash{to{stroke-dashoffset:0}}@keyframes pop{to{opacity:1;transform:none}}
-@keyframes stick{to{opacity:1;transform:rotate(var(--rot,0deg))}}@keyframes drop{to{opacity:1;transform:rotate(var(--rot,0deg))}}@keyframes ringf{to{stroke-dashoffset:var(--to,0)}}@keyframes fadein{to{opacity:1}}
-.top{position:absolute;left:120px;right:120px;top:90px;display:flex;justify-content:space-between;align-items:center}
-.big{font-weight:900;letter-spacing:-.035em;line-height:.9}
-.tape{position:absolute;width:150px;height:44px;background:color-mix(in srgb,var(--acc) 70%,#fff);opacity:.8;box-shadow:0 2px 6px rgba(0,0,0,.15)}
-.pol{position:absolute;background:#fff;padding:22px 22px 70px;box-shadow:0 18px 40px rgba(0,0,0,.25)}
-.note{position:absolute;padding:30px 34px;box-shadow:0 14px 30px rgba(0,0,0,.18);font:700 42px/1.15 Caveat,cursive;color:#222;overflow:hidden}
-.note q{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;quotes:none}.note small{display:block;font:700 20px Rubik,sans-serif;letter-spacing:.14em;color:#6b6b70;margin-top:14px;text-transform:uppercase}
-.card{position:absolute;background:#fff;border:4px solid var(--ink);border-radius:22px;box-shadow:12px 12px 0 var(--ink)}
-.badge{position:absolute;border-radius:50%;background:var(--acc);color:var(--acc-ink);border:6px solid var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:10px 10px 0 var(--ink)}
-.badge b{font:900 100px/.85 Rubik,sans-serif;letter-spacing:-.04em}.badge span{font:800 20px Rubik,sans-serif;letter-spacing:.1em;text-transform:uppercase}
-.mark{display:block}.mark svg{width:100%;height:100%;display:block}.fb{display:flex;align-items:center;justify-content:center;color:#fff;font:900 220px/1 Rubik,sans-serif;background:linear-gradient(135deg,var(--c1),var(--c2))}
-.dots{position:absolute;display:flex;gap:10px}.dots i{width:38px;height:38px;border-radius:10px;border:4px solid var(--line);font:800 16px/30px Rubik,sans-serif;text-align:center;color:var(--grey);font-style:normal}.dots i.d{background:var(--ink);border-color:var(--ink);color:var(--mk)}.dots i.c{background:var(--acc);border-color:var(--ink);color:var(--acc-ink);transform:scale(1.18)}
-.stats{display:flex;border-top:6px solid var(--ink);padding-top:34px}.st{flex:1;padding-right:20px}.st+.st{border-left:3px solid var(--ink);padding-left:36px}.st b{display:block;font:900 150px/.95 Rubik,sans-serif;letter-spacing:-.04em;white-space:nowrap}.st b span{font:inherit}.st b span.u{font-size:46px;letter-spacing:0}.st>span{font-size:28px;color:var(--grey);font-weight:700}
-.chart{width:100%;height:340px;overflow:visible}.lg2{display:flex;gap:30px;font:700 22px Rubik,sans-serif;margin-top:10px;flex-wrap:wrap}.lg2 i{display:inline-block;width:26px;height:8px;margin-right:10px;vertical-align:middle;border-radius:4px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:80px}
-.tl{border-left:8px solid var(--ink);padding:2px 0 2px 28px;margin-bottom:22px;font-size:34px;font-weight:700;line-height:1.25}.tl small{display:block;font:700 20px Rubik,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--grey);margin-bottom:4px}.tl span{display:block;font-size:24px;font-weight:500;color:var(--grey);margin-top:4px}
-.dc{margin-bottom:22px}.dc b{font-size:32px;font-weight:800;display:block}.dc span{font-size:26px}.dc small{display:block;font-size:22px;color:var(--grey);margin-top:2px}
-.ach{display:flex;flex-wrap:wrap;gap:16px;margin-top:28px}.ach span{font:800 28px Rubik,sans-serif;border:3px solid var(--ink);border-radius:50px;padding:12px 28px}.ach span.no{border-color:var(--line);color:var(--grey);font-weight:600}.ach span.on{background:var(--mk)}
-.rings{position:absolute;left:120px;top:340px;display:flex;gap:56px}.rg{text-align:center;width:300px}.rg b{display:block;font:800 30px Rubik,sans-serif;margin-top:6px}.rg small{display:block;font-size:20px;color:var(--grey);margin-top:4px}
-.adv{margin-top:40px;font-size:40px;line-height:1.35;font-weight:600}.adv li{margin-bottom:26px;list-style:none;padding-left:52px;position:relative}.adv li:before{content:'';position:absolute;left:0;top:16px;width:26px;height:26px;background:var(--acc);border-radius:50%;border:4px solid var(--ink)}
-.foot{position:absolute;left:120px;right:120px;bottom:62px;display:flex;justify-content:space-between;font:700 20px Rubik,sans-serif;letter-spacing:.06em;color:var(--grey);opacity:.8}
-.ruler{position:absolute;left:120px;right:120px;bottom:44px;height:6px;background:var(--line);border-radius:3px}.ruler i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:3px;transition:width .6s cubic-bezier(.2,.7,.2,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#101020;font:400 36px/1.32 'Golos Text',system-ui,sans-serif;color:var(--ink)}
+.stage{position:fixed;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;background:var(--paper)}
+.slide{position:absolute;inset:0;display:grid;grid-template-rows:78px 1fr 56px;padding:52px 108px 36px;gap:30px;background:#fff;visibility:hidden;opacity:0;transition:opacity .32s,visibility 0s .32s;overflow-wrap:anywhere}
+.slide.on{visibility:visible;opacity:1;transition:opacity .32s}
+.slide>*{min-width:0;min-height:0}
+.top,.foot{display:flex;justify-content:space-between;align-items:center;gap:40px;font:550 27px/1.2 Rubik,sans-serif}
+.top{border-bottom:2px solid var(--line);padding-bottom:20px}
+.top span:first-child,.label{color:var(--hand);font:700 27px/1.22 Rubik,sans-serif;letter-spacing:.065em;text-transform:uppercase}
+.foot{font-size:24px;color:var(--muted)}
+.foot span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ruler{position:absolute;bottom:0;width:100%;height:10px;background:var(--line)}
+.ruler i{display:block;height:100%;background:var(--hand);transition:width .4s}
+.content{display:flex;flex-direction:column;justify-content:center;gap:44px;font-size:42px}
+.on .content{animation:rise .46s cubic-bezier(.18,.8,.32,1)}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+h1,h2,h3,strong,b{font-family:Rubik,system-ui,sans-serif;line-height:1.06;letter-spacing:-.035em}
+h1{font-size:4em;line-height:1.03}
+h2{font-size:2.24em;font-weight:740;text-wrap:balance}
+p{line-height:1.32}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:90px;align-items:center}
+.dark{background:linear-gradient(0deg,#08051e75,transparent 23%,transparent 77%,#08051e75),radial-gradient(ellipse 48% 77% at 86% 22%,var(--glow),transparent 98%),radial-gradient(ellipse 60% 74% at 94% 108%,var(--flare),transparent 100%),var(--night);color:white}
+.dark .top{border-color:#ffffff54}
+.dark .top span:first-child,.dark .label,.dark .foot{color:white}
+.dark .foot{font-weight:450}
+.hero{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:72px}
+.hero p{font-size:1.24em;margin-top:.58em}
+.byline{font:500 .88em Rubik,sans-serif;margin-top:2.4em}
+.logo{display:grid;place-items:center;aspect-ratio:1;align-self:center;width:88%;justify-self:center;transform:rotate(8deg);filter:drop-shadow(0 30px 30px #100d3638)}
+.logo svg{display:block;width:100%;height:auto;max-height:570px}
+.logo b{display:grid;place-items:center;background:var(--mk);color:var(--ink);width:100%;height:100%;font-size:8em;border-radius:26%}
+.on .hero .logo{animation:lift .85s cubic-bezier(.2,.85,.3,1.15)}
+@keyframes lift{from{transform:translateY(65px) rotate(-12deg) scale(.84);opacity:0}}
+.tint{background:linear-gradient(110deg,var(--paper) 20%,#fff 90%)}
+.route{display:grid;grid-template-rows:repeat(5,1fr);grid-auto-flow:column;grid-auto-columns:1fr;column-gap:96px}
+.route div,.events div,.awards div{display:flex;gap:28px;align-items:center;padding:.54em 0;border-top:2px solid var(--line)}
+.route b,.events b,.awards b{color:var(--hand);font-size:1.08em}
+.route small{margin-left:auto;white-space:nowrap;color:var(--muted);font-size:.8em}
+.chapter{grid-template-columns:39% 1fr;gap:88px}
+.feature{background:linear-gradient(112deg,var(--night) 15%,var(--depth) 105%);color:white}
+.feature .top,.feature blockquote+blockquote{border-color:#ffffff50}
+.feature :is(.chapter p,.work,.work b,.top span:first-child,.foot){color:#fff}
+.feature :is(.label,.number){color:var(--mk)}
+.feature .number{font-size:4.6em}
+.chapter h2{font-size:1.82em}
+.hero h1,.brand h2{overflow-wrap:normal}
+.hero h1,.brand h2,.chapter h2{word-break:normal}
+.number{font:800 3.75em/1 Rubik,sans-serif;letter-spacing:-.065em;color:var(--hand);margin-bottom:.16em}
+.chapter p{font-size:.91em;margin-top:.7em;color:var(--muted)}
+blockquote{font-size:1.06em;line-height:1.28;font-weight:500}
+blockquote+blockquote{margin-top:.82em;border-top:2px solid var(--line);padding-top:.82em}
+blockquote .label{display:block;margin-bottom:14px;letter-spacing:.03em}
+.work{font-size:.75em;line-height:1.37;color:var(--muted);margin-top:1.4em}
+.work b{color:var(--ink);display:block;margin-bottom:10px;letter-spacing:0}
+.topics{padding-left:1em;line-height:1.6}
+.topics li::marker{color:var(--hand)}
+.brand{grid-template-columns:36% minmax(0,1fr)}
+.brand .logo{transform:none;width:76%}
+.brand p{margin-top:.6em}
+.palette{display:flex;gap:40px;margin-top:1.35em}
+.palette div{flex:1;font:500 .68em Rubik,sans-serif}
+.palette i{display:block;height:64px;margin-bottom:14px;box-shadow:inset 0 0 0 2px #0002}
+.city{grid-template-columns:1fr 30%;gap:60px}
+.city img{display:block;width:100%;box-shadow:0 26px 54px #0002;border-radius:24px}
+.city b,.chart b{display:block;font-size:1.85em}
+.city p+p{margin-top:1em}
+.chart h3{font-size:1em;margin-bottom:.3em}
+.chart svg{width:100%;display:block;margin:44px 0 22px;overflow:visible}
+.chart p{display:flex;justify-content:space-between;font-size:.75em;color:var(--muted)}
+.draw{stroke-dasharray:1;stroke-dashoffset:1}
+.on .draw{animation:trace 1.2s ease-out forwards}
+@keyframes trace{to{stroke-dashoffset:0}}
+.events,.awards{display:grid;grid-template-columns:1fr 1fr;column-gap:74px;font-size:.94em}
+.events b{flex:none;font-size:.83em}
+.awards{font-size:.84em}
+.awards .pending{color:var(--muted)}
+.decision{display:grid;grid-template-columns:38% 1fr;gap:60px;padding-top:.6em;border-top:2px solid var(--line)}
+.decision small{display:block;color:var(--muted);font-size:.82em;margin-top:.35em}
+.score b{font-size:3em;color:var(--hand)}
+.score p{margin-top:1em;font-size:.88em}
+.ranking p{display:flex;justify-content:space-between;font-size:.9em}
+.ranking div+div{margin-top:.8em}
+.ranking i{display:block;height:16px;background:var(--line);margin-top:14px}
+.ranking i span{display:block;height:100%;background:var(--hand);transform-origin:left}
+.on .ranking i span{animation:fill .8s ease-out}
+@keyframes fill{from{transform:scaleX(0)}}
+.steps{padding-left:1.6em}.steps li{padding-left:.5em;margin-top:.55em}
+.steps li::marker{color:var(--hand);font-weight:750}
 .cf{position:absolute;top:-40px;width:18px;height:10px;opacity:0;z-index:4;animation:fall var(--t,4s) var(--w,0s) cubic-bezier(.3,.5,.6,1) forwards}
 @keyframes fall{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:1;transform:translateY(1200px) translateX(var(--x,0)) rotate(var(--r,540deg))}}
-.ui{position:fixed;right:18px;bottom:14px;display:flex;gap:8px;z-index:5;font:600 13px 'Golos Text',sans-serif;transition:opacity .4s}.ui.idle{opacity:0}.ui.idle:focus-within{opacity:1}.ui button{border:2px solid var(--ink);background:var(--paper);border-radius:10px;padding:6px 12px;cursor:pointer;font:inherit;color:var(--ink)}.ui button:hover{background:var(--mk)}
+.ui{position:fixed;right:18px;bottom:14px;display:flex;gap:8px;z-index:5;font:600 13px 'Golos Text',sans-serif;transition:opacity .4s}.ui.idle{opacity:0}.ui.idle:has(:focus-visible){opacity:1}.ui button{border:2px solid var(--ink);background:var(--paper);border-radius:10px;padding:6px 12px;cursor:pointer;font:inherit;color:var(--ink)}.ui button:hover{background:var(--mk)}
 .ov{position:fixed;inset:0;background:rgba(15,15,16,.9);z-index:9;display:none;overflow:auto;padding:40px}.ov.show{display:block}.ov ol{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;max-width:1500px;margin:0 auto}
 .ov li button{width:100%;text-align:left;border:0;border-radius:12px;padding:16px 18px;background:var(--paper);cursor:pointer;font:700 17px 'Golos Text',sans-serif;color:var(--ink);min-height:86px}.ov li button small{display:block;font:600 12px Rubik,sans-serif;letter-spacing:.14em;color:var(--grey);margin-bottom:6px}.ov li button:hover,.ov li.cur button{background:var(--mk)}
-@media (prefers-reduced-motion:reduce){.slide,.slide.on{transition:none}.r,.rule,.mk,.draw,.pop,.stick,.drop,.ringf,.fadein{animation:none!important;opacity:1!important;transform:none!important;stroke-dashoffset:0!important;background-size:100% 52%!important}.stick,.drop{transform:rotate(var(--rot,0deg))!important}.ringf{stroke-dashoffset:var(--to,0)!important}.cf{display:none}}
+.ui{right:50%;transform:translateX(50%);white-space:nowrap;gap:4px}
+.ui button{min-height:40px;border:1px solid #bbb9d0;background:#fff;color:var(--night);box-shadow:0 3px 12px #100c291c}
+.ui.idle:not(:has(:focus-visible)){pointer-events:none}
+.ov li button small{color:var(--muted)}
+.ov .close{position:sticky;top:0;display:block;margin:0 0 18px auto;padding:12px 20px;font:600 17px Rubik,sans-serif;cursor:pointer}
+@media screen and (max-aspect-ratio:1/1){
+.stage{inset:0;width:100%;height:100%;transform:none!important}
+.slide{display:none;padding:24px 6vw 82px;overflow-y:auto;grid-template-rows:auto 1fr auto;gap:32px}
+.slide.on{display:grid}
+.top,.foot,.label,.top span:first-child{font-size:clamp(13px,2.7vw,22px);gap:12px;letter-spacing:0}
+.content{min-height:auto;font-size:clamp(18px,4.5vw,32px)!important;gap:28px}
+.split,.events,.awards,.decision{grid-template-columns:minmax(0,1fr);align-content:center}
+.feature .number{font-size:2.7em}
+.route{display:block}
+.route div,.awards div,.events div{gap:12px}
+.decision{gap:10px}
+.hero h1{font-size:clamp(30px,9vw,80px)}
+.hero h1,.brand h2{overflow-wrap:anywhere}
+.chapter h2{font-size:min(1.82em,9.5vw)}
+.hero .logo,.brand .logo{width:54%}
+.logo b{font-size:4em}
+.byline{margin-top:1.4em}
+.number{font-size:2.7em}
+.chart svg{margin:22px 0 14px}
+.city p+p{margin-top:.45em}
+.ranking i{height:9px;margin-top:6px}
+.ruler{height:5px}
+.ui{width:100%;justify-content:center;font-size:12px}
+.ui button{padding:4px 8px}
+.ov{padding:16px}
+}
+@media(prefers-reduced-motion:reduce),print{*,.on .content{animation:none!important;transition:none!important;stroke-dashoffset:0!important}.cf{display:none}}
+@page{size:1920px 1080px;margin:0}
+@media print{
+html,body,.stage{height:auto;overflow:visible;position:static;transform:none!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.slide{display:grid;visibility:visible;opacity:1;position:relative;height:1080px;break-after:page}
+.slide:last-of-type{break-after:auto}
+.ui,.ov,.ruler{display:none!important}
+}
 `;
 const JS = `(function(){var st=document.querySelector('.stage'),sl=[].slice.call(document.querySelectorAll('.slide')),cur=0,ov=document.querySelector('.ov'),bar=document.getElementById('bar'),rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function fit(){var k=Math.min(innerWidth/1920,innerHeight/1080);st.style.transform='translate(-50%,-50%) scale('+k+')'}
-function count(el){if(rm)return;el.querySelectorAll('[data-count]').forEach(function(n){var to=+n.getAttribute('data-count'),suf=n.getAttribute('data-suf')||'',t0=performance.now();(function f(t){var p=Math.min(1,(t-t0)/1300),e=1-Math.pow(1-p,3);n.textContent=Math.round(to*e).toLocaleString('uk-UA')+suf;if(p<1)requestAnimationFrame(f)})(t0)})}
+function count(el){if(rm)return;el.querySelectorAll('[data-count]').forEach(function(n){var to=+n.getAttribute('data-count'),suf=n.getAttribute('data-suf')||'',t0=performance.now();(function f(t){var p=Math.min(1,(t-t0)/850),e=1-Math.pow(1-p,3);n.textContent=Math.round(to*e).toLocaleString('uk-UA')+suf;if(p<1)requestAnimationFrame(f)})(t0)})}
 function confetti(el){if(rm||!el.hasAttribute('data-confetti'))return;var c=(el.getAttribute('data-confetti')||'').split(',');el.querySelectorAll('.cf').forEach(function(n){n.remove()});for(var i=0;i<90;i++){var p=document.createElement('i');p.className='cf';p.style.left=Math.round(Math.random()*1900)+'px';p.style.background=c[i%c.length];p.style.setProperty('--w',(Math.random()*1.6).toFixed(2)+'s');p.style.setProperty('--t',(3+Math.random()*2.5).toFixed(2)+'s');p.style.setProperty('--x',Math.round(Math.random()*240-120)+'px');p.style.setProperty('--r',Math.round(300+Math.random()*600)+'deg');p.style.borderRadius=Math.random()<.4?'50%':'2px';el.appendChild(p)}}
-function go(i,quiet){i=Math.max(0,Math.min(sl.length-1,i));sl.forEach(function(s,k){s.classList.toggle('on',k===i);s.classList.toggle('before',k<i);s.classList.toggle('after',k>i)});cur=i;bar.style.width=(sl.length>1?i/(sl.length-1)*100:100)+'%';if(!quiet)history.replaceState(null,'','#'+(i+1));count(sl[i]);confetti(sl[i]);ovbuild()}
+function go(i,quiet){i=Math.max(0,Math.min(sl.length-1,i));sl.forEach(function(s,k){s.classList.toggle('on',k===i);s.classList.toggle('before',k<i);s.classList.toggle('after',k>i)});cur=i;sl[i].scrollTop=0;bar.style.width=(sl.length>1?(i+1)/sl.length*100:100)+'%';if(!quiet){try{history.replaceState(null,'','#'+(i+1))}catch{location.hash=i+1}}count(sl[i]);confetti(sl[i]);ovbuild()}
 function ovbuild(){var l=ov.querySelector('ol');l.innerHTML='';sl.forEach(function(s,k){var li=document.createElement('li');if(k===cur)li.className='cur';var b=document.createElement('button');var sm=document.createElement('small');sm.textContent=(k+1)+' / '+sl.length;b.appendChild(sm);b.appendChild(document.createTextNode(s.getAttribute('data-title')||''));b.onclick=function(){ov.classList.remove('show');go(k)};li.appendChild(b);l.appendChild(li)})}
 function fs(){if(document.fullscreenElement){document.exitFullscreen()}else{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}}
-addEventListener('resize',fit);fit();
-addEventListener('keydown',function(e){if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '||e.key==='Enter'){e.preventDefault();go(cur+1)}else if(e.key==='ArrowLeft'||e.key==='PageUp'||e.key==='Backspace'){e.preventDefault();go(cur-1)}else if(e.key==='Home'){go(0)}else if(e.key==='End'){go(sl.length-1)}else if(e.key==='f'||e.key==='F'||e.key==='а'||e.key==='А'){fs()}else if(e.key==='o'||e.key==='O'||e.key==='щ'||e.key==='Щ'){ov.classList.toggle('show')}else if(e.key==='Escape'){ov.classList.remove('show')}});
+
+function typeset(printing){
+  if(printing!==true && matchMedia('screen and (max-aspect-ratio:1/1)').matches){
+    st.querySelectorAll('h1,h2').forEach(function(h){h.style.fontSize='';h.style.overflowWrap=''});
+    return;
+  }
+  sl.forEach(function(s){
+    var box=s.querySelector('.content'),size=42;
+    box.style.fontSize=size+'px';
+    var title=box.querySelector('h1,h2');
+    if(title){
+      title.style.fontSize='';title.style.overflowWrap='';
+      var ratio=parseFloat(getComputedStyle(title).fontSize)/size;
+      while(title.scrollWidth>title.clientWidth+1 && ratio>1.2) title.style.fontSize=(ratio-=.08)+'em';
+      if(title.scrollWidth>title.clientWidth+1)title.style.overflowWrap='anywhere';
+    }
+    while(size>19 && (box.scrollHeight>box.clientHeight+1 || box.scrollWidth>box.clientWidth+1)) box.style.fontSize=(--size)+'px';
+  });
+}
+fit();typeset();document.fonts.ready.then(typeset);
+addEventListener('resize',fit);
+matchMedia('(max-aspect-ratio:1/1)').addEventListener('change',typeset);
+addEventListener('beforeprint',function(){typeset(true)});
+ov.querySelector('.close').onclick=function(){ov.classList.remove('show')};
+
+addEventListener('keydown',function(e){if(e.target.closest?.('button')&&(e.key==='Enter'||e.key===' '))return;if(ov.classList.contains('show')&& !['Escape','O','o','Щ','щ'].includes(e.key))return;if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '||e.key==='Enter'){e.preventDefault();go(cur+1)}else if(e.key==='ArrowLeft'||e.key==='PageUp'||e.key==='Backspace'){e.preventDefault();go(cur-1)}else if(e.key==='Home'){go(0)}else if(e.key==='End'){go(sl.length-1)}else if(e.key==='f'||e.key==='F'||e.key==='а'||e.key==='А'){fs()}else if(e.key==='o'||e.key==='O'||e.key==='щ'||e.key==='Щ'){ov.classList.toggle('show')}else if(e.key==='Escape'){ov.classList.remove('show')}});
 var ui=document.querySelector('.ui'),tm=0;function wake(){ui.classList.remove('idle');clearTimeout(tm);tm=setTimeout(function(){ui.classList.add('idle')},3200)}addEventListener('mousemove',wake);addEventListener('keydown',wake);addEventListener('touchstart',wake,{passive:true});wake();
-var x0=null;addEventListener('touchstart',function(e){x0=e.touches[0].clientX},{passive:true});addEventListener('touchend',function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)go(cur+(dx<0?1:-1));x0=null});
-st.addEventListener('click',function(e){if(e.clientX>innerWidth/2)go(cur+1);else go(cur-1)});
+var x0=null,y0=0;addEventListener('touchstart',function(e){x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});addEventListener('touchend',function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0;if(!ov.classList.contains("show")&&Math.abs(dx)>Math.max(50,Math.abs(e.changedTouches[0].clientY-y0)))go(cur+(dx<0?1:-1));x0=null});
+st.addEventListener('click',function(e){if(matchMedia('(max-aspect-ratio:1/1)').matches||window.getSelection().toString())return;if(e.clientX>innerWidth/2)go(cur+1);else go(cur-1)});
 document.getElementById('b-prev').onclick=function(){go(cur-1)};document.getElementById('b-next').onclick=function(){go(cur+1)};document.getElementById('b-ov').onclick=function(){ov.classList.toggle('show')};document.getElementById('b-fs').onclick=fs;
 ov.addEventListener('click',function(e){if(e.target===ov)ov.classList.remove('show')});
 var h=parseInt(location.hash.slice(1),10);go(h>0?h-1:0,true)})();`;
@@ -119,7 +241,6 @@ var h=parseInt(location.hash.slice(1),10);go(h>0?h-1:0,true)})();`;
 const pad = n => String(n).padStart(2, '0');
 const nn = (n, suf = '') => `<span data-count="${Math.round(n)}" data-suf="${esc(suf)}">${Math.round(n).toLocaleString('uk-UA')}${esc(suf)}</span>`;
 const short = n => { const a = Math.abs(n); return (n < 0 ? '−' : '') + (a >= 1e6 ? (a / 1e6).toFixed(1).replace('.', ',') + ' млн' : a >= 1e3 ? Math.round(a / 1e3) + ' тис.' : Math.round(a)); };
-const rot = (i, a = 3) => `--rot:${(((i * 37) % 7) - 3) * a / 3}deg`;
 const line = (series, w, h, color) => {
   if (series.length < 2) return '';
   const xs = series.map(p => p.w), vs = series.map(p => p.v), x0 = Math.min(...xs), x1 = Math.max(...xs), lo = Math.min(0, ...vs), hi = Math.max(1, ...vs);
@@ -132,110 +253,84 @@ const area = (series, w, h) => {
   const X = v => (v - x0) / Math.max(1, x1 - x0) * w, Y = v => h - 10 - (v - lo) / (hi - lo) * (h - 20);
   return `<path class="fadein" d="M0,${h} ${series.map(p => `L${X(p.w).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ')} L${w},${h} Z" fill="var(--mk)" opacity=".75"/>`;
 };
-const ring = (v, d, color) => `<svg width="280" height="280" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="14"/>${v <= 0 ? '' : `<circle class="ringf" style="--d:${d};--to:${Math.round(314 * (1 - v / 100))}" cx="60" cy="60" r="50" fill="none" stroke="${color}" stroke-width="14" stroke-linecap="round" stroke-dasharray="314" transform="rotate(-90 60 60)"/>`}<text x="60" y="72" text-anchor="middle" font-family="Rubik" font-weight="900" font-size="36" fill="var(--ink)">${v}</text></svg>`;
+function chart(title, data, unit = '') {
+  if (!data.length) return '';
+  const start = data[0], end = data.at(-1);
+  const label = x => 'Тиждень ' + x.w;
+  const fmt = x => Math.round(x.v).toLocaleString('uk-UA') + unit;
+  return `<div class="chart"><h3>${title}</h3><b>${fmt(end)}</b>${data.length > 1 ? `<svg viewBox="0 0 800 270" aria-hidden="true">${area(data,800,270)}${line(data,800,270,'var(--hand)')}</svg>
+    <p><span>${label(start)} · ${fmt(start)}</span><span>${label(end)}</span></p>` : `<p>${label(end)}</p>`}</div>`;
+}
 
 export function deckSlides(d) {
-  const sl = [], add = (title, html, extra = '') => sl.push({ title, html, extra });
-  const hdr = (k, right = '') => `<div class="top"><span class="k r">${esc(k)}</span><span class="k r">${esc(right)}</span></div>`;
-  const f = d.sim, th = d.th, doneSt = d.stages.filter(s => s.done > 0).length;
-  const nm = d.company, fs = Math.max(90, Math.min(250, Math.floor(1020 / (0.66 * Math.max(1, nm.length)))));
+  const slides = [], f = d.sim;
+  const add = (title, section, info, html, layout = '', theme = '', extra = '') => {
+    slides.push({ title, theme, extra, html:`<header class="top"><span>${esc(section)}</span><span>${esc(info)}</span></header><div class="content ${layout}">${html}</div>` });
+  };
+  const logo = id => `<div class="logo" aria-hidden="true">${d.mark ? d.mark.replace(/([gk])deck(?=[")])/g,'$1deck'+id) : `<b>${esc(d.initial)}</b>`}</div>`;
+  const author = [d.founder,d.group].filter(Boolean).map(esc).join(' · ');
+  const people = d.fmt === 'physical' ? 'Покупці' : 'Платні клієнти';
+  const format = d.fmt === 'physical' ? 'Фізичний бізнес' : 'Онлайн-бізнес';
+  add('Титул','Edvault / Симулятор стартапу',d.date,
+    `<div><h1>${esc(d.company)}</h1><p>${esc(d.idea)}</p><div class="byline">${author}</div></div>${logo(1)}`, 'split hero','dark');
 
-  // 1. титул-колаж
-  add('Титул', `<div class="top"><span class="k r">Симулятор стартапу · Edvault</span><span class="k r">${esc(d.date)}</span></div>
-    <div class="ab r" style="left:120px;top:250px;width:1060px;--d:1"><h1 class="big" style="font-size:${fs}px;line-height:.9"><span class="mk">${esc(nm)}</span></h1></div>
-    <div class="ab hand r" style="left:128px;top:${Math.round(250 + fs * 1.05)}px;font-size:62px;color:var(--hand);--d:3;width:1000px">${esc(d.idea)} <span style="font-size:80px;vertical-align:-10px">↗</span></div>
-    <div class="pol drop" style="right:130px;top:150px;width:500px;--rot:5deg;--d:1"><div class="tape" style="left:180px;top:-22px;transform:rotate(-4deg)"></div>${d.mark ? `<div class="mark" style="height:456px;width:456px">${d.mark}</div>` : `<div class="fb" style="height:456px;width:456px;font-size:250px;border-radius:6px">${esc(d.initial)}</div>`}<div class="hand" style="position:absolute;left:30px;bottom:14px;font-size:46px;color:#222">наш логотип</div></div>
-    <div class="badge pop" style="right:330px;top:730px;width:230px;height:230px;transform:rotate(-10deg);--d:3"><b>${doneSt}</b><span>з 10 етапів</span><span>пройдено</span></div>
-    <div class="note stick" style="right:100px;top:720px;width:270px;background:var(--n1);--rot:7deg;--d:4;font-size:38px">${f ? `${f.weeks} ${plural(f.weeks, 'тиждень', 'тижні', 'тижнів')} гри!` : 'Далі: симуляція!'}</div>
-    <div class="ab r" style="left:120px;bottom:110px;font:800 32px Rubik,sans-serif;--d:5">${esc(d.founder)} <span style="color:var(--grey);font-weight:500">${d.group ? '· ' + esc(d.group) : ''}</span></div>`);
+  add('Карта шляху','Мій шлях',`Виконано ${d.exDone} з ${d.exAll} вправ`,
+    `<h2>Від ідеї до компанії</h2><div class="route">${d.stages.map((s,i)=>`<div><b>${pad(i+1)}</b>${esc(s.t)}<small>${s.done} з ${s.total}</small></div>`).join('')}</div>`,'','tint');
 
-  // 2. карта шляху
-  const pts = d.stages.map((s, i) => [150 + i * 180, [740, 520, 700, 480, 660, 440, 620, 400, 580, 380][i]]);
-  const pathD = pts.map((p, i) => i ? `C${(pts[i - 1][0] + p[0]) / 2},${pts[i - 1][1]} ${(pts[i - 1][0] + p[0]) / 2},${p[1]} ${p[0]},${p[1]}` : `M${p[0]},${p[1]}`).join(' ');
-  const here = Math.max(0, d.stages.reduce((a, s, i) => (s.done > 0 ? i : a), -1));
-  add('Карта шляху', `${hdr('Мій шлях', `${d.exDone} з ${d.exAll} вправ`)}
-    <h2 class="big r" style="position:absolute;left:120px;top:140px;font-size:120px;--d:1">Дорога <span class="mk">до компанії</span></h2>
-    <svg class="ab" style="left:0;top:0" width="1920" height="1080" viewBox="0 0 1920 1080" aria-hidden="true"><path d="${pathD}" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round" stroke-dasharray="1 30"/><path class="draw" pathLength="1" d="${pathD}" fill="none" stroke="var(--ink)" stroke-width="9" stroke-linecap="round"/></svg>
-    ${pts.map((p, i) => `<div class="badge pop" style="left:${p[0] - 50}px;top:${p[1] - 50}px;width:100px;height:100px;font:900 40px Rubik,sans-serif;box-shadow:5px 5px 0 var(--ink);--d:${3 + i * .7};${d.stages[i].done ? '' : 'background:#fff;color:var(--grey)'}"><span style="font:900 40px Rubik,sans-serif;letter-spacing:0">${i + 1}</span></div>
-    <div class="ab hand r" style="left:${p[0] - 100}px;top:${p[1] + (i % 2 ? -110 : 66)}px;width:200px;text-align:center;font-size:34px;line-height:1;color:${d.stages[i].done ? 'var(--ink)' : 'var(--grey)'};--d:${3 + i * .7}">${esc(d.stages[i].t)}</div>`).join('')}
-    <div class="ab hand r" style="left:${Math.min(pts[here][0] - 110, 1620)}px;top:${pts[here][1] - 230}px;font-size:60px;color:var(--hand);transform:rotate(-6deg);--d:12">ми тут!</div>`);
-
-  // 3–12. етапи (+ бренд після третього)
-  d.stages.forEach((s, i) => {
-    const started = s.done > 0, allDone = s.done === s.total && s.total > 0;
-    const names = (s.mast ? s.ex.filter(e => e.stars >= 3) : s.ex.filter(e => e.done)).map(e => e.t);
-    add(`Етап ${i + 1}: ${s.t}`, `${hdr('Етап ' + (i + 1) + ' з 10', started ? `${s.done} із ${s.total} вправ${s.mast ? ` · майстерно ${s.mast}` : ''}` : 'ще не проходили')}
-      <div class="ab big r" style="left:110px;top:150px;font-size:440px;line-height:.78;letter-spacing:-.06em;${started ? '' : 'color:transparent;-webkit-text-stroke:5px var(--ink)'};--d:0">${pad(i + 1)}</div>
-      <div class="dots r" style="left:122px;top:720px;--d:3" aria-hidden="true">${d.stages.map((x, k) => `<i class="${k === i ? 'c' : x.done ? 'd' : ''}">${k + 1}</i>`).join('')}</div>
-      <h2 class="ab r" style="left:760px;top:165px;width:1040px;font-size:${s.t.length > 16 ? 84 : 100}px;font-weight:900;letter-spacing:-.03em;line-height:.98;--d:1"><span class="mk">${esc(s.t)}</span></h2>
-      <div class="ab hand r" style="left:760px;top:${s.t.length > 16 ? 300 : 290}px;width:760px;font-size:44px;line-height:1.05;color:var(--hand);--d:2">${esc(s.long)}</div>
-      ${allDone ? `<div class="ab hand r" style="right:120px;top:120px;font-size:54px;color:var(--hand);transform:rotate(5deg);--d:6">усе виконано! ✓</div>` : ''}
-      ${s.quotes.map((q, k) => `<div class="note stick" style="left:${k ? 1340 : 770}px;top:${k ? 450 : 400}px;width:${k ? 470 : 520}px;background:var(${k ? '--n2' : '--n1'});--rot:${k ? 2.5 : -3}deg;--d:${4 + k}"><q>${esc(q.q)}</q><small>Ви написали · ${esc(q.from)}</small></div>`).join('')}
-      ${s.quotes.length ? '' : `<div class="ab r" style="left:770px;top:420px;width:1040px;display:flex;flex-wrap:wrap;gap:14px;--d:4">${s.topics.map(t => `<span style="font:800 26px Rubik,sans-serif;border:3px solid var(--ink);border-radius:40px;padding:8px 22px;background:#fff">${esc(t)}</span>`).join('')}</div>`}
-      <div class="card r" style="left:770px;top:770px;width:1040px;height:150px;padding:20px 40px;display:flex;gap:30px;align-items:center;font:800 28px Rubik,sans-serif;--d:6"><span style="white-space:nowrap">${s.mast ? '★ Майстерно' : '✓ Виконано'}</span><span style="color:var(--grey);font-weight:600;font-size:25px;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden">${names.length ? esc(names.join(' · ')) : 'ще попереду'}</span></div>`);
-    if (i === 2) add('Наш бренд', `${hdr('Наш бренд', d.company)}
-      <div class="pol drop" style="left:150px;top:180px;width:600px;--rot:-3deg;--d:0"><div class="tape" style="left:230px;top:-22px"></div>${d.mark ? `<div class="mark" style="height:556px;width:556px">${d.mark}</div>` : `<div class="fb" style="height:556px;width:556px;font-size:300px;border-radius:6px">${esc(d.initial)}</div>`}<div class="hand" style="position:absolute;left:34px;bottom:14px;font-size:50px;color:#222">наш знак</div></div>
-      <div class="ab r" style="left:820px;top:190px;width:980px;--d:1"><h2 class="big" style="font-size:${nm.length > 12 ? 110 : 150}px"><span class="mk">${esc(nm)}</span></h2></div>
-      ${d.tag ? `<div class="ab hand r" style="left:826px;top:${nm.length > 12 ? 360 : 400}px;font-size:56px;color:var(--hand);--d:2">${esc(d.tag)}</div>` : ''}
-      <div class="ab r" style="left:826px;top:560px;display:flex;gap:30px;--d:3">${[th.c1, th.c2].map(c => `<div style="text-align:center"><i style="display:block;width:150px;height:150px;border-radius:30px;background:${c};box-shadow:inset 0 0 0 4px rgba(0,0,0,.12)"></i><small style="font:700 20px Rubik,sans-serif;letter-spacing:.06em;color:var(--grey);margin-top:10px;display:block">${c}</small></div>`).join('')}</div>
-      ${d.usp ? `<div class="note stick" style="left:1230px;top:520px;width:570px;background:var(--n1);--rot:2.5deg;--d:4"><q>${esc(d.usp)}</q><small>Наша унікальна пропозиція</small></div>` : ''}`);
+  d.stages.forEach((s,i) => {
+    const names = s.ex.filter(e=>s.mast ? e.stars>=3 : e.done).map(e=>esc(e.t));
+    const quotes = s.quotes.filter((q,k,list)=>list.findIndex(v=>v.q===q.q)===k);
+    const details = quotes.length ? quotes.map(q=>`<blockquote><span class="label">${esc(q.from)}</span>«${esc(q.q)}»</blockquote>`).join('')
+      : `<ul class="topics">${s.topics.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
+    add(`Етап ${i+1}. ${s.t}`,`Етап ${i+1} з ${d.stages.length}`,`Виконано ${s.done} з ${s.total} вправ`,
+      `<div><div class="number" aria-hidden="true">${pad(i+1)}</div><h2>${esc(s.t)}</h2><p>${esc(questions[i] || s.long)}</p></div>
+      <div>${details}${names.length ? `<div class="work"><b>${s.mast ? 'Вправи на три зірки' : 'Виконані вправи'}</b>${names.join(' · ')}</div>` : ''}</div>`, 'split chapter',i%3===2?'feature':i%2?'tint':'');
+    if (i === 2) add('Наш бренд','Наш бренд','Логотип і кольори',
+      `${logo(2)}<div><h2>${esc(d.company)}</h2>${d.tag ? `<p>${esc(d.tag)}</p>` : ''}
+      ${d.usp && d.usp !== d.tag ? `<div class="work"><b>Перевага для клієнта</b>${esc(d.usp)}</div>` : ''}
+      <div class="palette">${[d.th.c1,d.th.c2].map(c=>`<div><i style="background:${c}"></i>${c.toUpperCase()}</div>`).join('')}</div></div>`, 'split brand','tint');
   });
 
   if (f) {
-    const [headT, headX] = finaleHead(f);
-    // міст: «Час пішов»
-    add('Симуляція стартувала', `${hdr('Симуляція', d.fmt === 'physical' ? 'Фізичний бізнес' : 'Онлайн-бізнес')}<h2 class="big r" style="position:absolute;left:120px;top:210px;font-size:230px;--d:1">Час<br><span class="mk">пішов.</span></h2>
-      <div class="note stick" style="left:1130px;top:300px;width:640px;background:var(--n1);--rot:3deg;--d:4;font-size:46px"><q>${esc(d.fmt === 'physical' ? 'Магазин, склад і доставка: ' : 'Застосунок, розробка й маркетинг: ')}${esc(nm)} живе тиждень за тижнем, а я ухвалюю рішення.</q></div>
-      <div class="ab hand r" style="left:1180px;top:640px;font-size:64px;color:var(--hand);transform:rotate(-4deg);--d:6">${WEEKS} тижнів на все! →</div>`);
-    // місто: справжній знімок
-    if (d.city) add('Наше місто', `${hdr('Симуляція', `тиждень ${f.weeks}`)}
-      <div class="pol drop" style="left:120px;top:160px;width:1160px;--rot:-1.5deg;--d:0"><div class="tape" style="left:480px;top:-22px"></div><img alt="Знімок міста компанії" src="${d.city}" style="display:block;width:1116px;height:690px;object-fit:cover;object-position:center 40%;border-radius:4px"><div class="hand" style="position:absolute;left:34px;bottom:12px;font-size:54px;color:#222">так виглядало моє місто</div></div>
-      <div class="ab big r" style="left:1370px;top:180px;font-size:${f.kind === 'bankrupt' ? 120 : 170}px;--d:2">${f.kind === 'bankrupt' ? 'закрилась' : `${esc(short(f.val).replace(/ (млн|тис\.)$/, ''))}<span style="font-size:60px"> ${esc((short(f.val).match(/(млн|тис\.)$/) || [''])[0])}</span>`}</div>
-      <div class="ab r" style="left:1374px;top:366px;font:700 32px 'Golos Text',sans-serif;color:var(--grey);--d:3">${f.kind === 'bankrupt' ? 'компанія' : 'оцінка компанії, ₴'}</div>
-      <div class="card r" style="left:1370px;top:470px;width:430px;height:130px;padding:26px 30px;font:800 54px Rubik,sans-serif;--d:4">${nn(f.paid)} <span style="font:600 25px 'Golos Text',sans-serif;color:var(--grey)">${f.hw ? 'покупців' : 'платних клієнтів'}</span></div>
-      <div class="card r" style="left:1370px;top:660px;width:430px;height:130px;padding:26px 30px;font:800 54px Rubik,sans-serif;--d:5">${nn(f.team)} <span style="font:600 25px 'Golos Text',sans-serif;color:var(--grey)">людей у команді</span></div>
-      <div class="ab hand r" style="left:1380px;top:850px;width:430px;font-size:46px;line-height:1.05;color:var(--hand);transform:rotate(-4deg);--d:7">від 0 до цього за ${f.weeks} ${plural(f.weeks, 'тиждень', 'тижні', 'тижнів')}!</div>`);
-    // цифри й графік
-    add('Гра в цифрах', `${hdr('Симуляція', `${f.weeks} ${plural(f.weeks, 'тиждень', 'тижні', 'тижнів')}`)}<div class="stats" style="margin-top:80px">
-      <div class="st r" style="--d:1"><b>${nn(f.weeks)}</b><span>тижнів гри</span></div><div class="st r" style="--d:2"><b>${nn(f.paid)}</b><span>${f.hw ? 'постійних покупців' : 'платних клієнтів'}</span></div>
-      <div class="st r" style="--d:3"><b>${f.kind === 'bankrupt' ? '—' : esc(short(f.val)).replace(/ (млн|тис\.)$/, '<span class="u"> $1</span>')}</b><span>${f.kind === 'bankrupt' ? 'компанія закрилась' : 'оцінка компанії, ₴'}</span></div><div class="st r" style="--d:4"><b>${nn(f.team)}</b><span>людей у команді</span></div></div>
-      <svg class="chart r" style="--d:5;margin-top:56px" viewBox="0 0 1680 340" aria-hidden="true"><line x1="0" x2="1680" y1="330" y2="330" stroke="var(--ink)" stroke-width="4"/>${[85, 170, 255].map(y => `<line x1="0" x2="1680" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="2" stroke-dasharray="10 10"/>`).join('')}${area(f.charts.cash, 1680, 340)}${line(f.charts.cash, 1680, 340, 'var(--ink)')}${line(f.charts.paid, 1680, 340, 'var(--acc)')}</svg>
-      <div class="lg2 r" style="--d:6"><span><i style="background:var(--ink)"></i>Гроші: <b>${esc(short(f.charts.cash[0]?.v ?? 0))} → ${esc(short(f.charts.cash.at(-1)?.v ?? 0))}</b></span><span><i style="background:var(--acc)"></i>${f.hw ? 'Покупці' : 'Платні клієнти'}: <b>${f.charts.paid[0]?.v ?? 0} → ${f.charts.paid.at(-1)?.v ?? 0}</b></span><span style="font-weight:500;color:var(--grey)">Кожна лінія у своєму масштабі</span></div>`);
-    if (f.moments.length) add('Ключові моменти', `${hdr('Симуляція', 'Ключові моменти')}<h2 class="big r" style="position:absolute;left:120px;top:150px;font-size:110px;--d:1">Що <span class="mk">сталося.</span></h2>
-      ${f.moments.slice(0, 6).map((m, k) => `<div class="note stick" style="left:${120 + (k % 3) * 600}px;top:${400 + Math.floor(k / 3) * 280}px;width:540px;height:240px;background:var(${k % 2 ? '--n2' : '--n1'});${rot(k)};--d:${2 + k};padding:24px 30px"><small style="margin:0 0 6px">Тиждень ${m.w}</small><q style="-webkit-line-clamp:3;font-size:40px">${esc(m.t)}</q></div>`).join('')}`);
-    if (f.decisions.length) add('Мої рішення', `${hdr('Симуляція', 'Мої рішення')}<h2 class="big r" style="position:absolute;left:120px;top:150px;font-size:105px;--d:1">Рішення, які я <span class="mk">ухвалив(-ла).</span></h2>
-      <div class="ab two" style="left:120px;right:120px;top:380px">${[f.decisions.slice(0, 3), f.decisions.slice(3, 6)].map((col, c) => `<div>${col.map((m, k) => `<div class="dc r" style="--d:${2 + c * 3 + k}"><b>${esc(m.t)}</b><span>Обрали: ${esc(m.c)}</span>${m.r ? `<small>${esc(m.r)}</small>` : ''}</div>`).join('')}</div>`).join('')}</div>`);
-    add('Досягнення', `${hdr('Досягнення', `${f.ach} із ${f.achAll}`)}<h2 class="big r" style="position:absolute;left:120px;top:150px;font-size:130px;--d:1">${nn(f.ach)} з ${f.achAll}<br><span class="mk">досягнень.</span></h2><div class="ach" style="position:absolute;left:120px;right:120px;top:520px">${f.achList.map((a, k) => `<span class="${a.got ? 'on' : 'no'} pop" style="--d:${k * .35}">${esc(a.t)}</span>`).join('')}</div>`);
-    // підсумок у кільцях
-    add('Підсумок', `${hdr('Підсумок', headT)}<h2 class="big r" style="position:absolute;left:120px;top:140px;font-size:110px;--d:1">Оцінка <span class="mk">${esc(f.grade)}</span> · ${f.score} з 100</h2>
-      <div class="rings">${f.scores.map((x, k) => `<div class="rg r" style="--d:${2 + k * .5}">${ring(x.v, k, k % 2 ? 'var(--acc)' : 'var(--ink)')}<b>${esc(x.k)}</b></div>`).join('')}</div>
-      <div class="note stick" style="left:120px;top:810px;width:1100px;background:var(--n1);--rot:-1.5deg;--d:7;font-size:40px;padding:24px 34px"><q style="-webkit-line-clamp:2">${esc(headX)}</q></div>
-      <div class="badge pop" style="right:150px;top:760px;width:230px;height:230px;transform:rotate(-8deg);--d:8"><b style="font-size:110px">${esc(f.grade)}</b><span>${f.score} / 100</span></div>`);
-    add('Що можна інакше', `${hdr('Підсумок', 'Що далі')}<h2 class="big r" style="position:absolute;left:120px;top:150px;font-size:120px;--d:1">Що можна <span class="mk">інакше.</span></h2><ul class="adv" style="position:absolute;left:120px;right:120px;top:330px">${f.advice.map((a, k) => `<li class="r" style="--d:${2 + k}">${esc(a)}</li>`).join('')}</ul>`);
+    const weeks = f.weeks + ' ' + plural(f.weeks,'тиждень','тижні','тижнів');
+    const value = f.kind === 'bankrupt' ? 'Компанія закрилася' : short(f.val) + ' ₴';
+    add('Симуляція','Симуляція',format,
+      `<div><h1>${weeks}</h1><p>${esc(d.company)}</p></div><div><h2>${value}</h2>${f.kind==='bankrupt'?'':'<p>Оцінка компанії</p>'}</div>`, 'split','dark');
+    if (d.city) add('Наше місто', 'Наше місто', format,
+      `<img alt="Місто компанії" src="${d.city}"><div><p><b>${nn(f.paid)}</b>${people}</p><p><b>${nn(f.team)}</b>Людей у команді</p><p><b>${nn(f.weeks)}</b>Тижнів у грі</p></div>`, 'split city','tint');
+    add('Гра в цифрах','Результати',`У команді ${f.team} ${plural(f.team,'людина','людини','людей')}`,
+      `<h2>Бізнес у цифрах</h2><div class="split">${chart('Гроші на рахунку', f.charts.cash,' ₴')}${chart(people, f.charts.paid)}</div>`);
+    if (f.moments.length) add('Ключові моменти','Історія компанії',weeks,
+      `<h2>Ключові моменти</h2><div class="events">${f.moments.slice(0,6).map(m=>`<div><b>Тиждень ${m.w}</b>${esc(m.t)}</div>`).join('')}</div>`,'','tint');
+    for(let i=0;i<f.decisions.length;i+=2) {
+      const list = f.decisions.slice(i,i+2);
+      add('Мої рішення · '+(i/2+1),'Симуляція',format,`<h2>Мої рішення</h2>${list.map(m=>`<div class="decision"><div><div class="label">Тиждень ${m.w}</div><h3>${esc(m.t)}</h3></div><p>${esc(m.c)}${m.r?`<small>${esc(m.r)}</small>`:''}</p></div>`).join('')}`);
+    }
+    add('Досягнення','Досягнення',weeks,
+      `<h2>Відкрито ${f.ach} з ${f.achAll} досягнень</h2><div class="awards">${f.achList.map(a=>`<div class="${a.got?'':'pending'}"><b>${a.got?'★':'☆'}</b>${esc(a.t)}</div>`).join('')}</div>`,'','tint');
+    const [title,desc] = d.ended ? finaleHead(f) : ['Поточний результат', 'Симуляція триває. Оцінка змінюється після кожного тижня.'];
+    add('Підсумок','Підсумок',title,`<div class="score"><b>${f.score} зі 100</b><h3>Оцінка ${esc(f.grade)}</h3><p>${esc(desc)}</p></div>
+      <div class="ranking">${f.scores.map(x=>`<div><p>${esc(x.k)}<strong>${x.v}</strong></p><i><span style="width:${x.v}%"></span></i></div>`).join('')}</div>`,'split');
+    if (f.advice.length) add('Наступні кроки','Підсумок',format,`<h2>Що можна покращити</h2><ol class="steps">${f.advice.map(a=>`<li>${esc(a)}</li>`).join('')}</ol>`,'','tint');
   }
-  // фінал з конфеті
-  add('Дякуємо', `${hdr(nm, `${d.founder}${d.group ? ' · ' + d.group : ''}`)}
-    <div class="ab r" style="left:120px;top:300px;--d:1"><h1 class="big" style="font-size:330px;line-height:.84"><span class="mk">Дякую!</span></h1></div>
-    <div class="ab hand r" style="left:130px;top:700px;font-size:80px;color:var(--hand);--d:3">це був мій шлях від ідеї до компанії</div>
-    ${f ? `<div class="badge pop" style="right:150px;top:560px;width:340px;height:340px;transform:rotate(-8deg);--d:4"><b style="font-size:190px">${esc(f.grade)}</b><span style="font-size:28px">${f.score} / 100</span></div>` : ''}
-    <div class="ab r k" style="left:120px;bottom:100px;--d:5">Edvault · Симулятор стартапу</div>`, `data-confetti="${th.mk},${th.acc},${th.c1},${th.ink}"`);
-  return sl;
+  add('Дякую','Edvault / Симулятор стартапу',d.date,
+    `<div><h1>Дякую!</h1><p>Які у вас запитання?</p><div class="byline">${author}</div></div>${logo(3)}`,'split hero','dark',`data-confetti="${d.th.mk},${d.th.acc},${d.th.c1},#ffffff"`);
+  return slides;
 }
 
 export function deckHtml(d, fontCss = '') {
   const sl = deckSlides(d), total = sl.length;
-  const body = sl.map((s, i) => `<section class="slide" ${s.extra} data-title="${esc(s.title)}" aria-label="${esc(s.title)}">${s.html}<div class="foot"><span>${esc(d.company)}</span><span>${i + 1} / ${total}</span></div></section>`).join('');
+  const body = sl.map((s, i) => `<section class="slide ${s.theme}" ${s.extra} data-title="${esc(s.title)}" aria-label="${esc(s.title)}">${s.html}<div class="foot"><span>${esc(d.company)}</span><span>${i + 1} / ${total}</span></div></section>`).join('');
   return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(d.company)}: мій шлях</title><style>${fontCss}${THEME(d.th)}${CSS}</style></head><body>
 <main class="stage" aria-live="polite">${body}<div class="ruler" aria-hidden="true"><i id="bar"></i></div></main>
 <div class="ui" role="toolbar" aria-label="Керування презентацією"><button id="b-prev" type="button" aria-label="Назад">←</button><button id="b-next" type="button" aria-label="Далі">→</button><button id="b-ov" type="button">Огляд (O)</button><button id="b-fs" type="button">На весь екран (F)</button></div>
-<div class="ov" role="dialog" aria-label="Огляд слайдів"><ol></ol></div><script>${JS}</script></body></html>`;
+<div class="ov" role="dialog" aria-label="Огляд слайдів"><button type="button" class="close">Закрити ×</button><ol></ol></div><script>${JS}</script></body></html>`;
 }
 
 // шрифти вбудовуємо в файл, щоб презентація виглядала однаково без інтернету
 async function fontCss() {
   const F = [['Rubik', '300 900', 'rubik-cyr', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'], ['Rubik', '300 900', 'rubik-lat', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215'],
-    ['Golos Text', '400 900', 'golos-cyr', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'], ['Golos Text', '400 900', 'golos-lat', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215'],
-    ['Caveat', '400 700', 'caveat-cyr', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'], ['Caveat', '400 700', 'caveat-lat', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215']];
+    ['Golos Text', '400 900', 'golos-cyr', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'], ['Golos Text', '400 900', 'golos-lat', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215']];
   const out = [];
   for (const [fam, w, file, range] of F) {
     try {
