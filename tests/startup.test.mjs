@@ -553,7 +553,13 @@ test('фізичний формат: локація, години й запас 
     if (P.ownStock(S)) { assert.equal(o.ok, true); assert.ok(S.s.cash < c0, 'закупівля коштує'); assert.equal(P.phys(S).incoming, n1);
       S.s.cash = 10; assert.equal(P.order(S, P.orderSizes(S)[2]).ok, false, 'без грошей не замовити'); }
     else assert.equal(o.ok, false, 'пристрої мають свій склад');
-    S.s.cash = 500000; assert.equal(P.openSecond(S).ok, true); assert.equal(P.phys(S).points, 2); assert.equal(P.openSecond(S).ok, false);
+    S.s.cash = 500000;
+    for (let n = 2; n <= P.MAX_SHOPS; n++) {
+      const before = S.s.cash, price = P.secondCost(S), flow = P.trafficNow(S);
+      assert.equal(P.openSecond(S).ok, true); assert.equal(P.phys(S).points, n);
+      assert.equal(S.s.cash, before - price); assert.ok(P.trafficNow(S) > flow);
+    }
+    const balance = S.s.cash; assert.equal(P.openSecond(S).ok, false); assert.equal(S.s.cash, balance);
     assert.ok(st0 >= 0);
   }
   // без запасу покупки втрачаються
