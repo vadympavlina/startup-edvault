@@ -284,6 +284,22 @@ export class Sim {
     if (s.over || !s.flags.simStarted || !['build', 'crowd', 'rest'].includes(key)) return;
     s.flags.boost = { week: s.week, key };
   }
+  storyEffect(key) {
+    const s = this.s;
+    if (key === 'quality') return 'Якість ' + Math.round(s.product.quality) + ' → ' + Math.min(100, Math.round(s.product.quality + 10));
+    if (key === 'rest') return 'Енергія ' + Math.round(s.founder.energy) + ' → ' + Math.min(100, Math.round(s.founder.energy + 30));
+    if (key === 'work') return '+16 очок роботи цього тижня. Додайте завдання в чергу.';
+    if (key === 'crowd') return '+400 до потоку людей цього тижня';
+  }
+  takeStory(key, label) {
+    const s = this.s, effect = this.storyEffect(key);
+    if (!effect || s.over || !s.flags.simStarted || s.flags.classic || s.flags.story?.week === s.week) return false;
+    s.flags.story = { week:s.week, key, label, effect };
+    if (key === 'quality') s.product.quality = Math.min(100, s.product.quality + 10);
+    if (key === 'rest') s.founder.energy = Math.min(100, s.founder.energy + 30);
+    this.log('Пригода міста. ' + label + ' — ' + effect);
+    return true;
+  }
   startPilot() {
     const s = this.s, p = s.product;
     if (s.over || !s.flags.simStarted || s.flags.pilotStart != null) return false;
@@ -592,9 +608,11 @@ export class Sim {
     const p = s.product, mode = { fast: { sp: 1.3, bug: .5, debt: .45 }, balanced: { sp: 1, bug: .25, debt: .15 }, clean: { sp: .8, bug: .1, debt: .03 } }[p.mode];
     const bugMul = s.team.filter(m => m.role === 'dev').reduce((a, m) => a * (this.trait(m).bugs || 1), 1) ** (1 / Math.max(1, s.team.filter(m => m.role === 'dev').length));
     const boostKey = s.flags.boost?.week === s.week ? s.flags.boost.key : null;
-    const bonusWork = boostKey === 'build' ? 12 : 0;
+    const gift = s.flags.story?.week === s.week ? s.flags.story.key : null;
+    const helper = s.flags.simStarted && !s.flags.classic && p.queue.length ? 10 : 0;
+    const bonusWork = (boostKey === 'build' ? 12 : 0) + helper + (gift === 'work' ? 16 : 0);
     let pts = caps.dev + bonusWork;
-    if (bonusWork) rep.notes.push('Майстерня додала 12 очок роботи на розробку та виправлення помилок.');
+    if (bonusWork) rep.notes.push('Додаткові очки роботи цього тижня — ' + bonusWork + '.');
     const fixPts = pts * (p.bugs > 0 || p.debt > 0 ? p.fix : 0); pts -= fixPts;
     const fixedBugs = Math.min(p.bugs, fixPts * 1.6); p.bugs -= fixedBugs; p.debt = Math.max(0, p.debt - Math.max(0, fixPts - fixedBugs / 1.6) * .8);
     pts *= mode.sp; rep.devPts = caps.dev + bonusWork; rep.built = [];
@@ -626,6 +644,7 @@ export class Sim {
     const launchAge = s.week - p.launchWeek;
     const launchTraffic = p.launched ? Math.max(0, 8 - launchAge) * (b2bT ? 3 : 12) : 0;
     visits[tg].social = s.organic.social * .05 + launchTraffic; visits[tg].seo = s.organic.seo * .3;
+    if (gift === 'crowd') visits[tg].social += 400;
     if (boostKey === 'crowd') {
       visits[tg].social += 350;
       rep.notes.push('Фестиваль додав 350 відвідувачів до сезонного перерахунку.');

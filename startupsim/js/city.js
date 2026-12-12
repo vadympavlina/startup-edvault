@@ -422,7 +422,7 @@ function drawWarn(S) {
   let y = 14; cx.font = '600 12px system-ui, sans-serif'; cx.textAlign = 'left';
   for (const [t, col] of warnings(S)) { const w = cx.measureText(t).width + 30; cx.fillStyle = '#fff'; rr(14, y, w, 24, 12); cx.fill(); cx.strokeStyle = col; cx.lineWidth = 2; cx.stroke(); cx.lineWidth = 1; cx.fillStyle = col; cx.beginPath(); cx.arc(27, y + 12, 5 + Math.sin(C.t * 5) * .8, 0, 7); cx.fill(); cx.fillStyle = '#1d2330'; cx.fillText(t, 38, y + 16); y += 30; }
 }
-// За кожні три здобуті відзнаки над містом з’являється нова куля.
+// З кожним рівнем над містом з’являється нова куля.
 function festivalBalloons() {
   const count = C.progress.level;
   const colors = ['#fe7762', '#ffc73a', '#41ceb1', '#ae8aff'];

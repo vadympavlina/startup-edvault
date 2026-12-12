@@ -14,7 +14,7 @@ import { STAGES, stageInfo, viewStage, isOpen, unlock, syncStage, ADVANCED_VIEWS
 import { stageBar } from './v-stages.js';
 import { finaleData, finaleHead, finaleHtml, finaleImage } from './finale.js';
 import { deckFile } from './deck.js';
-import { liveState, paintLive, forecast, TICKS, pendingLetters } from './live.js';
+import { liveState, paintLive, forecast, TICKS, pendingLetters, cityStory } from './live.js';
 import { newlyDone } from './missions.js';
 import { cityCelebrate } from './city.js';
 import { physicalWeek, setLoc, setOpen, setSup, order, openSecond, buildAt, upgradeBuild, demolishBuild, bestTile } from './physical.js';
@@ -39,7 +39,13 @@ import './ex10.js';
 
 const KEY = 'edvault-startup', IDEA_KEY = 'edvault-startup-idea';
 const VIEWS = { ...coreViews, ...marketViews, ...moneyViews, ...peopleViews, ...exViews() };
-const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
+const ACTS = { ...coreActs, ...marketActs, ...moneyActs, ...peopleActs, ...exActs, bp: (_, el) => { LV().panel = el.dataset.k; LV().pos = null; render(); document.querySelector('.lv-pop')?.scrollIntoView({ block:'nearest' }); }, bpClose: () => { LV().panel = ''; render(); }, bToggle: () => { const L = LV(); if (L.bOpen || L.tool) { L.bOpen = false; L.tool = ''; } else L.bOpen = true; render(); },
+  openStory, replyNow, pickUpgrade,
+  quickForm: () => {
+    if (!S.s.over && S.s.company.form === 'none' && S.register('fop')) {
+      render(); toast('Оплату підключено. Завершіть тиждень, щоб побачити результат.', 'good');
+    } else toast('Спершу відновіть баланс за допомогою міста.');
+  },
   pickBoost: (_, el) => {
     S.chooseBoost(el.dataset.k);
     render();
@@ -389,6 +395,7 @@ async function liveFf(n) {
   if (!simOn(S)) { toast('Спершу пройдіть підготовку: усі десять етапів. Потім відкриється запуск симуляції.', 'bad'); return; }
   if (S.s.over) return ending();
   const L = LV(); S.s.flags.weekDone = true;
+  if (pendingLetters(S).length && !S.s.flags.classic) { lvStop(); replyNow(); return; }
   if (n === 'day') return lvRun('day', 2, 260);
   if (n === 'week') return lvRun('week', Math.max(1, TICKS - L.tick), 110);
   if (n === 'month') {
@@ -398,23 +405,96 @@ async function liveFf(n) {
     return lvRun('month', 4 * TICKS - L.tick, 90);
   }
 }
+function pickUpgrade() {
+  const p = S.s.product;
+  if (S.s.over) return;
+  const cost = id => Math.ceil(S.feature(id).cost - (p.progress[id] || 0));
+  const available = Object.keys(S.I.features).filter(id => !S.has(id) && !p.queue.includes(id))
+    .sort((a,b) => cost(a) - cost(b));
+  if (!available.length) return;
+  const options = available.map((id,i) => {
+    const f = S.feature(id);
+    return `<button type="button" data-upgrade="${i}"><b>${esc(f.t)}</b><span>${esc(f.desc || '')}</span><small>${cost(id)} ${plural(cost(id), "очко", "очки", "очок")} роботи</small></button>`;
+  });
+  const dialog = modal({ title:'Що покращимо?', cls:'city-dialog', html:
+    `<p>Натисніть на картку, щоб додати завдання в чергу. Спочатку показано найшвидші.</p>
+    ${S.s.flags.classic ? '' : '<p class="story-intro">🛠️ Місто додає 10 очок роботи щотижня, поки є завдання.</p>'}
+    <div class="city-options">${options.slice(0,4).join('')}</div>
+    ${options.length > 4 ? `<details class="city-report"><summary>Усі інші варіанти (${options.length-4})</summary><div class="city-options">${options.slice(4).join('')}</div></details>` : ''}` });
+  dialog.el.addEventListener('click', e => {
+    const button = e.target.closest('[data-upgrade]');
+    if (!button) return;
+    const id = available[Number(button.dataset.upgrade)];
+    if (!id || p.queue.includes(id) || S.s.over) return;
+    S.queue(id); save(); render();
+    dialog.set(`<div class="story-result" role="status"><b>✓ ${esc(S.feature(id).t)}</b><p>Місце в черзі — ${p.queue.length}. Робота просунеться, коли завершиться тиждень.</p></div><button class="btn primary" data-md-close>До міста</button>`);
+    dialog.$('.md-b button').focus();
+  });
+}
+
+function openStory() {
+  const story = cityStory(S), week = S.s.week;
+  if (!story) return;
+  const { symbol, title, body, options, picked } = story;
+  const intro = `<div class="story-intro"><span aria-hidden="true">${symbol}</span><p>${esc(body)}</p></div>`;
+  const receipt = reward => `<div class="story-result" role="status"><b>✓ ${esc(reward.label)}</b><p>${esc(reward.effect)}</p></div><button class="btn primary" data-md-close>До міста</button>`;
+  const html = intro + (picked ? receipt(picked) : `<p>Виберіть один подарунок. Обидва безкоштовні.</p><div class="city-options">${options.map((o,i) =>
+    `<button type="button" data-reward="${i}"><b>${esc(o.label)}</b><span>${esc(o.effect)}</span></button>`).join('')}</div><button class="btn ghost" data-md-close>Вирішу пізніше</button>`);
+  const dialog = modal({ title, cls:'city-dialog', html });
+  dialog.el.addEventListener('click', e => {
+    const button = e.target.closest('[data-reward]');
+    if (!button || S.s.week !== week) return;
+    const choice = options[Number(button.dataset.reward)];
+    if (!choice || !S.takeStory(choice.key, choice.label)) return;
+    dialog.set(intro + receipt(S.s.flags.story));
+    dialog.$('.md-b button').focus();
+    save(); render();
+  });
+}
+
+function replyNow() {
+  const letter = pendingLetters(S)[0];
+  if (!letter) return;
+  const dialog = modal({ title:letter.title, cls:'city-dialog',
+    html:`<div class="story-intro"><span aria-hidden="true">✉️</span><b>${esc(letter.from)}</b></div><p>${esc(letter.body)}</p>
+      <div class="city-options">${letter.choices.map((c,i) => `<button type="button" data-response="${i}">${esc(c)}</button>`).join('')}</div>` });
+  dialog.el.addEventListener('click', e => {
+    const button = e.target.closest('[data-response]');
+    if (!button || letter.chosen != null) return;
+    const result = S.choose(letter.id, Number(button.dataset.response));
+    if (result == null) return;
+    const more = pendingLetters(S).length && !S.s.over;
+    Object.assign(LV(), { note:'', noteGo:'', panel:'' });
+    save(); render();
+    if (S.s.over) { dialog.close(); ending(); return; }
+    dialog.set(`<div class="story-result" role="status"><b>✓ ${esc(letter.choices[letter.chosen])}</b><p>${esc(result)}</p></div><button class="btn primary" data-md-close ${more ? 'data-act="replyNow"' : ''}>${more ? 'Наступний лист' : 'До міста'}</button>`);
+    dialog.$('.md-b button').focus();
+  });
+}
+
 function weekModal(rep) {
   const s = S.s, m = rep.money, r = rep.rec, d = rep.cashAfter - rep.cashBefore;
   const out = r.cost;
   const rw = S.runwayWeeks(), rwText = rw === Infinity ? '' : rw > 104 ? ' Грошей вистачить більше ніж на 2 роки.' : ` Грошей вистачить приблизно на ${Math.max(0, Math.floor(rw))} ${plural(Math.max(0, Math.floor(rw)), 'тиждень', 'тижні', 'тижнів')}.`;
   const result = r.rev - out;
-  const say = result > 0 ? 'Прибуток за тиждень — ' + money(result) + '! Спробуйте повторити цей результат.'
+  const say = r.pilotFee && !r.newPaid && !r.shopSales ? 'Замовник оплатив демонстрацію. Ви вже в плюсі! Наступна ціль — перший покупець.' : result > 0 ? 'Прибуток за тиждень — ' + money(result) + '! Спробуйте повторити цей результат.'
     : result === 0 ? 'Ви покрили всі витрати. Ще один продаж може дати прибуток.'
     : 'До окупності бракує ' + money(-result) + '. ' + (m.mkt ? 'Зменште бюджет реклами й оберіть безкоштовний фестиваль.' : 'Спробуйте фестиваль, щоб залучити більше людей.') + rwText;
-  const html = `<p class="wk-say">${icon(result >= 0 ? 'trend' : 'info', 18)} ${esc(say)}</p><div class="wk-cash"><div><small>Було</small><b>${money(rep.cashBefore)}</b></div>${icon('right', 22)}<div><small>Стало</small><b>${money(rep.cashAfter)}</b></div><span class="dl ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${money(Math.abs(d))}</span></div>
+  const letter = !s.over && pendingLetters(S)[0];
+  const sales = r.shopSales ?? r.newPaid;
+  const html = `<div class="city-score"><div><small>${result >= 0 ? 'Прибуток' : 'До окупності'}</small><b>${money(Math.abs(result))}</b></div><div><small>${r.shopSales != null ? 'Продажі' : 'Нові платні клієнти'}</small><b>${num(sales)}</b></div></div>
+    <p class="wk-say">${icon(result >= 0 ? 'trend' : 'info', 18)} ${esc(say)}</p>
+    ${letter ? `<p class="city-letter">✉️ ${esc(letter.title)}</p>` : ''}
+    <details class="city-report"><summary>Куди пішли гроші й скільки прийшло людей</summary><div class="wk-cash"><div><small>Було</small><b>${money(rep.cashBefore)}</b></div>${icon('right', 22)}<div><small>Стало</small><b>${money(rep.cashAfter)}</b></div><span class="dl ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${money(Math.abs(d))}</span></div>
     <div class="mini-stats"><div><span>Виручка</span><b class="pos">${money(m.revenue)}</b></div><div><span>Витрати</span><b class="neg">${money(out)}</b></div>${m.invest ? `<div><span>Надходження</span><b class="pos">${money(m.invest)}</b></div>` : ''}<div><span>Відвідувачі</span><b>${num(r.visitors)}</b></div><div><span>${s.product.launched ? 'Нові користувачі' : 'Записалися в чергу'}</span><b>${num(r.signups)}</b></div><div><span>Нові платні</span><b>${num(r.newPaid)}</b></div><div><span>Пішли</span><b>${num(r.churned)}</b></div></div>
+    </details>
     ${rep.built?.length ? `<p class="note ok">${icon('check', 16)} Розробка завершила: ${rep.built.map(f => esc(S.feature(f).t)).join(', ')}</p>` : ''}
-    ${rep.notes.map(n => `<p class="note warn">${icon('info', 16)} ${esc(n)}</p>`).join('')}
-    ${rep.events.map(e => `<p class="note">${icon('mail', 16)} <b>${esc(e.t)}</b> — ${esc(e.d)}</p>`).join('')}
+    ${rep.notes.length ? `<details class="city-report"><summary>Поради й пояснення · ${rep.notes.length}</summary>${rep.notes.map(n => `<p class="note warn">${icon('info', 16)} ${esc(n)}</p>`).join('')}</details>` : ''}
+    ${rep.events.filter(e => !letter || e.mail !== letter.id).map(e => `<p class="note">${icon('mail', 16)} <b>${esc(e.t)}</b> — ${esc(e.d)}</p>`).join('')}
     ${rep.broke ? `<p class="note bad">${icon('alert', 16)} Гроші закінчилися! Є 2 тижні, щоб урятувати компанію — подивіться пошту.</p>` : ''}
     ${!rep.over && s.week - (s.flags.fileWeek ?? -1) >= 8 ? `<p class="note">${icon('save', 16)} <span>Ви давно не зберігали гру у файл. <button class="link" data-act="saveFile">Зберегти зараз</button></span></p>` : ''}
     ${rep.ach.length ? `<div class="wk-ach">${rep.ach.map(k => `<div class="ach on">${icon('star', 18)}<span><b>${esc(ACHIEVEMENTS[k].t)}</b><small>${esc(ACHIEVEMENTS[k].d)}</small></span></div>`).join('')}</div>` : ''}
-    <div class="row end gap"><button class="btn primary" data-md-close autofocus>${rep.over ? 'Підсумки' : `Тиждень ${s.week + 1}`} ${icon('right', 16)}</button></div>`;
+    <div class="city-footer"><button class="btn primary" data-md-close ${letter ? 'data-act="replyNow"' : ''} autofocus>${rep.over ? 'Підсумки' : letter ? 'Вибрати відповідь' : `До міста · тиждень ${s.week + 1}`} ${icon('right', 16)}</button></div>`;
   modal({ title: `Тиждень ${rep.week + 1} завершено`, cls: 'week', html, onClose: () => { if (rep.over || S.s.over) ending(); } });
 }
 // презентація «Мій шлях» з'являється, коли пройдено всі десять етапів (або гру завершено)

@@ -102,32 +102,80 @@ function firstSaleGuide(S) {
   return advance(S.seg().b2b ? 'Організаціям потрібен час на рішення. Перевіряйте нові заявки й платних клієнтів у тижневому звіті.' : 'Продукт готовий до продажів. У тижневому звіті перевірте, скільки відвідувачів стали покупцями.');
 }
 
-function pilotCard(S) {
+// Необов’язкова пригода тижня не займає місце листа й не зупиняє час.
+const stories = [
+  ['🎨','Конкурс наліпок','Діти намалювали наліпки для вашого бренду. Куди їх додамо?', 'Подарувати гостям','crowd','Прикрасити продукт','quality'],
+  ['🎤','Ефір шкільного радіо','Ведуча запрошує команду в студію. Про що поговоримо?', 'Запросити слухачів','crowd','Записати відгуки','quality'],
+  ['🤖','Робот на стажуванні','Маленький робот має один заряд батареї. Що йому доручимо?', 'Допомогти майстрам','work','Підмінити команду','rest'],
+  ['🌳','День у парку','У парку звільнилась галявина. Як проведемо суботу?', 'Влаштувати пікнік','rest','Показати товар','crowd'],
+  ['🔍','Клуб детективів','Юні детективи готові дослідити ваш продукт. З чого почнемо?', 'Перевірити зручність','quality','Зібрати нові ідеї','work'],
+  ['🎬','Знімаємо кіно','Маємо камеру й годину на зйомку. Що знімемо?', 'Веселу рекламу','crowd','Комедію для колег','rest'],
+  ['🛠️','Гості з майстерні','Майстри прийшли з валізою інструментів. Де потрібна допомога?', 'Зібрати новинку','work','Поліпшити деталі','quality'],
+  ['🎈','День міста','На головній площі почалось свято. Куди підемо?', 'На парад із прапором','crowd','На концерт разом','rest'],
+  ['🐾','Кіт в офісі','До вас завітав пухнастий гість. Що зробимо на перерві?', 'Погратися з котом','rest','Зняти ролик про кота','crowd'],
+  ['🚲','Велосипедна команда','Велосипедисти пропонують об’їхати місто. Що їм передати?', 'Зразки для перевірки','quality','Запрошення для друзів','crowd'],
+  ['🎁','Коробка сюрпризів','Сусіди пропонують відкрити одну коробку. Що оберемо?', 'Набір інструментів','work','Смаколики для всіх','rest'],
+  ['🌟','Ніч винахідників','На виставці є час для одного експерименту. Який спробуємо?', 'Зробити прототип','work','Провести показ','crowd'],
+];
+export function cityStory(S) {
   const s = S.s;
+  if (s.over || !s.flags.simStarted || s.flags.classic) return null;
+  const [symbol,title,body,a,x,b,y] = stories[s.week % stories.length];
+  const options = [[a,x],[b,y]].map(([label,key]) => {
+    if ((key === 'rest' && s.founder.energy >= 99.5) || (key === 'quality' && s.product.quality >= 99.5)) {
+      key = [x,y].includes('crowd') ? 'work' : 'crowd';
+      label = key === 'work' ? 'Допомогти майстрам' : 'Запросити друзів';
+    }
+    return { label, key, effect:S.storyEffect(key) };
+  });
+  return { symbol, title, body, options, picked:s.flags.story?.week === s.week ? s.flags.story : null };
+}
+
+function nextMove(S) {
+  const s = S.s, letter = pendingLetters(S)[0], story = cityStory(S);
   if (s.over) return '';
-  const start = s.flags.pilotStart;
-  const left = start == null ? PILOT_WEEKS : start + PILOT_WEEKS - s.week;
-  if (left <= 0) {
-    if (s.dismissed?.afterPilot) return '';
-    const devices = S.I.kind === 'hardware';
-    const stock = devices || s.flags.format === 'physical';
-    const text = devices ? 'Попередні покупці можуть замовляти пристрої повторно. Стежте за запасом і строком поставки.' : stock ? 'Рекомендації приводять покупців у магазин. Поповнюйте склад до того, як товар закінчиться.' : 'Учасники демонстрації обирають платний план, а задоволені клієнти приводять нових. Підписки дають виручку щотижня.';
-    return `<section class="card"><h2>Продажі після пілота</h2><p>${esc(text)}</p>${s.company.form === 'none' ? '<p>Для оплат зареєструйте ФОП або ТОВ у розділі «Фінанси».</p><button class="btn sm primary" data-act="go" data-to="finance">Відкрити фінанси</button>' : ''}<button class="btn sm ghost" data-act="dismissTip" data-id="afterPilot">Зрозуміло</button></section>`;
+  const shop = s.flags.format === 'physical';
+  let title = 'Перевірмо, як ідуть справи', text = 'Оберіть бонус або одразу завершіть тиждень, щоб побачити результат.', action = 'endWeek', label = 'Завершити тиждень';
+  if (letter) {
+    title = 'Чекаємо на вашу відповідь';
+    text = letter.title;
+    action = 'replyNow'; label = 'Вибрати відповідь';
+  } else if (s.flags.pilotStart == null && !s.product.launched) {
+    title = shop ? 'Відкрийте свій магазин' : 'Запустіть перший продукт';
+    text = 'Перший замовник допоможе зі стартом без витрат. Прибуток від ' + money(PILOT_PROFIT) + ' щотижня протягом перших ' + Math.min(PILOT_WEEKS, WEEKS - s.week) + ' тиж.';
+    action = 'startPilot'; label = 'Прийняти замовлення';
+  } else if (s.company.form === 'none' && s.product.launched && (s.flags.pilotStart == null || s.flags.pilotStart < s.week)) {
+    title = 'Час приймати оплату від клієнтів'; text = 'У грі реєстрація безкоштовна. Далі ФОП сплачує 5% доходу та 1 300 ₴ на місяць.';
+    action = 'quickForm'; label = 'Відкрити ФОП · 0 ₴';
+  } else if (s.flags.pilotStart != null && s.week < s.flags.pilotStart + PILOT_WEEKS) {
+    title = 'Перше замовлення в роботі';
+    text = 'Завершіть тиждень, щоб отримати оплату. Залишилося виплат — ' + Math.min(WEEKS - s.week, s.flags.pilotStart + PILOT_WEEKS - s.week) + '.';
+  } else if (shop && ownStock(S) && phys(S).stock <= 0 && !phys(S).incoming) {
+    title = 'Поповніть полиці'; text = 'Виберіть кількість товару на складі й замовте партію.';
+    action = 'bp'; label = 'Відкрити склад';
   }
-  const title = start == null ? 'Перший замовник' : 'Пілотне замовлення діє';
-  const terms = 'Замовник гарантує щонайменше ' + money(PILOT_PROFIT) + ' прибутку за тиждень.';
-  return `<section class="card"><h2>${title}</h2><p>${terms}</p>${start == null
-    ? '<p>Запустіть продукт з оплатою безкоштовно. Угода діє до 4 тижнів.</p><button type="button" class="btn primary" data-act="startPilot">Прийняти замовлення</button>'
-    : '<p>Залишилось виплат: ' + Math.min(left, WEEKS - s.week) + '. Натисніть «Тиждень», щоб отримати оплату.</p>'}</section>`;
+  const build = s.product.launched && Object.keys(S.I.features).some(id => !S.has(id) && !s.product.queue.includes(id));
+  return `<div class="city-strip"><section class="city-move"><div><small>Наступний крок</small><h2>${esc(title)}</h2><p>${esc(text)}</p></div>
+    <div class="move-actions"><button type="button" class="btn primary" data-act="${action}" ${action === 'bp' ? 'data-k="srv"' : ''}>${label} ${icon('right',16)}</button>
+    ${build && !letter ? `<button type="button" class="btn" data-act="pickUpgrade">+ Покращити продукт</button>` : ''}</div></section>
+    ${story ? `<button type="button" class="story-tile" data-act="openStory"><span aria-hidden="true">${story.symbol}</span><span><small>${story.picked ? '✓ Подарунок отримано' : 'Пригода тижня'}</small><b>${story.title}</b><span>${story.picked ? esc(story.picked.effect) : 'Вибрати подарунок →'}</span></span></button>` : ''}</div>`;
+}
+
+function guideDetails(S) {
+  const s = S.s;
+  if (s.over || pendingLetters(S).length) return '';
+  const help = (s.flags.pilotStart == null && s.product.launched ? '<section class="card"><h2>Перший замовник</h2><p>Безкоштовний запуск з оплатою за демонстрацію до чотирьох тижнів.</p><button class="btn primary" data-act="startPilot">Прийняти замовлення</button></section>' : '') + firstSaleGuide(S);
+  return help ? `<details class="city-help"><summary>Як налаштувати продажі самостійно</summary><div class="quest-tips">${help}</div></details>` : '';
 }
 
 export function liveHome(S, ui) {
   const s = S.s, L = liveState(ui), rw = S.runwayWeeks(), h = s.history, last = h.at(-1), prev = h.at(-2), fc = forecast(S, 4);
   const net = last && prev ? last.cash - prev.cash : 0;
   return `<section class="lv" aria-label="Живий офіс компанії">
+    ${nextMove(S)}
     ${adventure(S)}
     ${last?.grant ? `<p class="lv-warn">🌈 Місто дало вам ще одну спробу та ${money(last.grant)}. Спробуйте зменшити витрати або влаштувати фестиваль.</p>` : ''}
-    <div class="quest-tips">${pilotCard(S)}${firstSaleGuide(S)}</div>
+    ${guideDetails(S)}
     <div class="lv-grid"><div class="lv-col"><div class="lv-stage">${liveScene(S)}<div class="lv-hud" aria-live="off" title="Перемотування зупиниться саме, якщо прийде лист, що чекає вашого рішення, якщо грошей лишиться менше ніж на 8 тижнів або у вас закінчаться сили."><span id="lv-day">${dayName(L.tick)}</span><span id="lv-clock">${clockText(L.tick)}</span><span class="lv-run" id="lv-run">Пауза</span><i class="lv-wk"><b id="lv-wkb"></b></i></div><p class="lv-cap">${S.s.flags.format === 'physical' ? 'Натискайте на будівлі: у кожній свої дії. Офіс керує вашим часом, магазин цінами й локацією, виробництво товаром і людьми, склад запасом, реклама покупцями.' : 'Натискайте на будівлі: у кожній свої дії. Штаб керує вашим часом, застосунок цінами, розробка функціями й людьми, маркетинг рекламою.'}</p>${L.panel ? popCard(S, L) : ''}${S.s.flags.format === 'physical' ? `<button type="button" class="lv-bld" data-act="bToggle" aria-pressed="${!!(L.bOpen || L.tool)}">${icon('building', 16)} Будівництво</button>` : ''}</div>${S.s.flags.format === 'physical' && (L.bOpen || L.tool) ? buildBar(S, L) : ''}</div>
       ${`<aside class="lv-side">${missionsCard(S)}<h2>Що відбувається</h2>${feed(S)}<button class="btn sm" data-act="go" data-to="inbox">${icon('mail', 15)} Відкрити пошту</button></aside>`}</div>
     ${s.over ? '' : `<div class="quest-safety"><span>${s.flags.classic ? 'Класична гра. Коли кошти закінчаться, у вас буде два тижні на відновлення.' : '🛟 Другий шанс. Якщо кошти закінчаться, місто допоможе й ви зможете грати далі.'}</span><button class="btn sm" data-act="citySafety">${s.flags.classic ? 'Увімкнути допомогу' : 'Грати без допомоги'}</button></div>`}

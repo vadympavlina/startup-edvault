@@ -29,7 +29,13 @@ export const MISSIONS = [
   ['second', 'Друга точка', 'Відкрийте другу точку в магазині: масштаб потребує грошей.', S => [(S.s.phys?.points || 1) >= 2 ? 1 : 0, 1], 'physical'],
 ];
 const was = (S, id) => !!S.s.flags.missions?.[id]; // читання не створює стан: інакше перший показ карточки стирав би «мовчання» для старих збережень
-export const missionState = S => { const N = nm(S), T = x => (typeof x === 'function' ? x(N) : x); return MISSIONS.filter(m => !m[4] || m[4] === S.s.flags.format).map(([id, t, d, f]) => { const [c, g] = f(S); return { id, t: T(t), d: T(d), c: Math.min(c, g), g, ok: c >= g, was: was(S, id) }; }); };
+const help = {
+  launch: 'На головній натисніть «Прийняти замовлення». Перша версія з’явиться одразу.',
+  users10: 'Виберіть безкоштовний «Фестиваль» і завершіть тиждень.',
+  paid1: 'Перевірте ціну й оплату. Якщо гра запропонує відкрити ФОП, натисніть кнопку на головній.',
+  feat3: 'На головній натисніть «Покращити продукт», виберіть картку й завершіть тиждень.',
+};
+export const missionState = S => { const N = nm(S), T = x => (typeof x === 'function' ? x(N) : x); return MISSIONS.filter(m => !m[4] || m[4] === S.s.flags.format).map(([id, t, d, f]) => { const [c, g] = f(S); return { id, t: T(t), d: S.s.flags.simStarted && !S.s.flags.classic && help[id] ? help[id] : T(d), c: Math.min(c, g), g, ok: c >= g, was: was(S, id) }; }); };
 // відмічає щойно виконані й повертає їх (викликається поза розміткою)
 export function newlyDone(S) {
   const first = !S.s.flags.missions, out = [], d = (S.s.flags.missions ||= {});
@@ -48,8 +54,9 @@ const stamps = ['🚀', '🙌', '💎', '🛠️', '📣', '🤝', '🎪', '🪙
 const landmarks = ['Старт', 'Житловий квартал', 'Зелена вулиця', 'Діловий квартал', 'Проспект висоток'];
 export function cityProgress(S) {
   const all = missionState(S), earned = all.filter(m => m.was || m.ok).length;
-  const level = Math.min(districts.length - 1, Math.floor(earned / 3));
-  const next = level === districts.length - 1 ? 'Усе відкрито!' : landmarks[level + 1] + ' · ще ' + (3 - earned % 3) + ' ★';
+  const perLevel = S.s.flags.simStarted && !S.s.flags.classic ? 2 : 3;
+  const level = Math.min(districts.length - 1, Math.floor(earned / perLevel));
+  const next = level === districts.length - 1 ? 'Усе відкрито!' : landmarks[level + 1] + ' · ще ' + (perLevel - earned % perLevel) + ' ★';
   return { all, earned, level, next, unlocked: landmarks.slice(1, level + 1), cars: 2 + level * 2, walkers: 5 + level * 4 };
 }
 
