@@ -1027,3 +1027,55 @@ body.simple .adv { display: none; }
 .prpg-b { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; } .prpg-b i { display: block; width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; } .prpg-b small { font-size: 11px; color: var(--tx3); }
 .price-row .prpg-open { grid-column: 1 / -1; justify-self: start; }
 .pgm [hidden] { display: none !important; }
+
+/* Місто, колекція відзнак і бонус тижня */
+.quest { margin-bottom: 14px; border: 2px solid var(--ink); border-radius: 20px; box-shadow: 3px 4px var(--ink); background: var(--surface,#fff); color: var(--ink); }
+.quest-head, .quest-level, .quest-road>div, .quest-safety { display:flex; gap:12px; align-items:center; }
+.quest-head { justify-content:space-between; flex-wrap:wrap; padding:14px 18px; border-radius:17px 17px 0 0; color:#fff; background:radial-gradient(circle at 88% 130%,#9577ff 0 12%,transparent 12.3%),linear-gradient(115deg,#382478,#6044bc); }
+.quest h2 { font:800 21px/1.2 Rubik,sans-serif; margin:0; color:inherit; }
+.quest small { display:block; font-size:12px; line-height:1.35; }
+.quest-level strong { display:grid; place-items:center; width:46px; height:46px; border:3px solid #fff4b7; background:#ffda5d; color:#35215a; border-radius:50%; font:800 24px Rubik,sans-serif; transform:rotate(-9deg); }
+.quest-road { text-align:center; }
+.quest-road>div { gap:6px; justify-content:center; font-size:21px; line-height:1; margin-bottom:4px; }
+.quest-road i { font-style:normal; color:#ac9bdb; }
+.quest-road .lit { color:#ffe05d; }
+.quest details { position:relative; }
+.quest summary { cursor:pointer; padding:10px 12px; border-radius:12px; color:#241e39; background:#fff; font-weight:700; font-size:14px; }
+.quest details[open] { flex-basis:100%; }
+.quest ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); list-style:none; gap:7px; margin:10px 0 0; padding:0; }
+.quest li { border-radius:12px; padding:10px; background:#39277b; font-size:13px; font-weight:700; }
+.quest li span { float:left; margin-right:8px; font-size:20px; }
+.quest li small { font-weight:400; margin-top:5px; }
+.quest li.won { background:#ffe784; color:#35215a; }
+.quest-picks { display:grid; grid-template-columns:1fr repeat(3,1.25fr); align-items:center; gap:10px; padding:12px 16px; }
+.quest-picks button { cursor:pointer; text-align:left; font:inherit; border:2px solid transparent; padding:9px; border-radius:14px; background:#e7dcff; color:#292044; }
+.quest-picks [data-k=crowd] { background:#ffe6ad; }
+.quest-picks [data-k=rest] { background:#bef2dc; }
+.quest-picks button span { float:left; margin-right:9px; font-size:26px; }
+.quest-picks button:is(:hover,[aria-pressed=true]) { border-color:#28213e; box-shadow:2px 3px #28213e; transform:translateY(-2px); }
+.quest-tips { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr)); gap:12px; }
+.quest-tips .card { padding:13px 16px; margin:0 0 14px; border-radius:16px; border-left:6px solid #8963e6; }
+.quest-tips .card:nth-child(2) { border-left-color:#1fa678; }
+.quest-tips h2 { font-size:16px; margin:0; }
+.quest-tips p { font-size:13px; margin:5px 0; }
+.quest-safety { justify-content:space-between; flex-wrap:wrap; margin:12px 0; font-size:13px; }
+:root[data-theme=dark] .quest { background:#292929; color:#eee; }
+:root[data-theme=dark] .quest-head { background:#383838; }
+@media(max-width:800px) {
+  .quest-picks { grid-template-columns:repeat(3,minmax(0,1fr)); padding:10px; gap:6px; }
+  .quest-picks>div { grid-column:1/-1; }
+  .quest-picks button { text-align:center; padding:6px 2px; height:100%; font-size:12px; overflow-wrap:anywhere; }
+  .quest-picks button span { display:block; float:none; margin:0; }
+  .quest-head { gap:9px; padding:12px; }
+  .quest h2 { font-size:17px; }
+  .quest-level strong { width:36px; height:36px; }
+}
+@media(max-width:600px) {
+  .top .speed .end-week span { display:inline; }
+  .top .speed .btn.sp { font-size:12px; padding-inline:2px; gap:2px; }
+  .top .speed .btn.sp svg { display:none; }
+  .quest-road { order:3; width:100%; display:flex; justify-content:space-between; align-items:center; }
+  .quest-road>div { font-size:16px; margin:0; }
+  .quest summary { padding:7px; font-size:12px; }
+  .quest-picks>div { display:flex; flex-wrap:wrap; align-items:center; gap:4px 9px; }
+}
