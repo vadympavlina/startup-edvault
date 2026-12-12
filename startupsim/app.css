@@ -1462,3 +1462,11 @@ body:has(.speed) .pg-h h1 .ic { box-sizing:content-box; background:#ebe7ff; padd
   .city-camera small { flex:1 0 100%; text-align:center; }
   .lv-stage:has(.lv-pop) .lv-city + .city-camera { display:none; }
 }
+.city-quality { background:#fff; color:var(--ink); font:600 13px Rubik,sans-serif; border:1.5px solid var(--ink); border-radius:10px; height:36px; padding:0 6px; max-width:150px; cursor:pointer; }
+.lv-city[data-renderer="canvas"] + .city-camera { display:flex; justify-content:center; padding:7px; border-top:2px solid var(--ink); background:#f6f4ff; }
+.lv-city[data-renderer="canvas"] + .city-camera > :not(select) { display:none; }
+@container (max-width:720px) {
+  .city-camera small { order:-1; max-width:none; flex:1 0 100%; text-align:center; }
+  .lv-stage:has(.lv-pop) .lv-city + .city-camera { display:none; }
+}
+.lv-city + .city-camera:has(.city-quality[hidden]) { display:none; }

@@ -2,6 +2,7 @@
 // Будівлі показують, що вже є в компанії (команда, продукт, реклама, сервери), клієнти приходять дорогами,
 // день змінюється ранком і вечором. Це лише картинка: рушій гри не змінюється, дані беруться зі стану.
 // Малює canvas; цикл анімації зупиняється сам, коли полотно зникає зі сторінки.
+import { graphicsMode, frameBudget, surfaceSize } from './city-performance.js';
 import { cityProgress } from './missions.js';
 import { icon } from './icons.js';
 import { esc } from './ui.js';
@@ -78,8 +79,56 @@ const depth = b => position(b)[0] + position(b)[1];
 const buildingId = b => b.at ? b.k+b.branch : b.k;
 
 const C = { tool: '', heat: false, build: [], ht: null, htWhy: '', fmt: 'online', raf: 0, cv: null, S: null, L: null, plan: [], t: 0, hour: 10, target: 10, P: [], pk: [], seen: new WeakMap(), hov: null, last: 0, acc: 0, pkAcc: 0, tipEl: null, reduce: false, sp: 1, people: [], cars: [], carAcc: 0, pend: false, crises: [], mood: '', rain: [], leave: [], leaveAcc: 0 };
+const preferenceKey = 'edvault-city-graphics';
+let preference = 'auto',
+  slow = false,
+  strained = false,
+  misses = 0;
+try {
+  preference = localStorage.getItem(preferenceKey) || 'auto';
+} catch {}
+function applyGraphics() {
+  const cv = C.cv;
+  C.mode = graphicsMode(preference, navigator, slow);
+  const select = cv.parentElement.querySelector('.city-quality');
+  select.value = preference;
+  select.options[0].textContent = 'Авто · ' + (C.mode === 'eco' ? 'легке 3D' : '3D');
+  cv.dataset.quality = C.mode;
+  const width = surfaceSize(cv.clientWidth || W, window.devicePixelRatio || 1, C.mode);
+  if (cv.width !== width || cv.height !== (width * H) / W) {
+    cv.width = width;
+    cv.height = (width * H) / W;
+  }
+  C.scene = null;
+  if (C.mode !== 'flat') loadCity3D();
+  select.hidden = !!C.noGL || !!C.tool || !!C.heat;
+}
+let observer;
+function watchCanvas(cv) {
+  C.visible = true;
+  if (typeof IntersectionObserver === 'undefined') return;
+  if (!observer) {
+    observer = new IntersectionObserver((entries) => {
+      for (const entry of entries)
+        if (entry.target === C.cv) {
+          C.visible = entry.isIntersecting;
+          if (C.visible) requestDraw();
+        }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) requestDraw();
+    });
+  }
+  observer.disconnect();
+  observer.observe(cv);
+}
+function requestDraw() {
+  C.dirty = true;
+  if (!C.raf && C.cv?.isConnected && C.visible && !document.hidden) C.raf = requestAnimationFrame(frame);
+}
+
 export function cityCelebrate() { // конфеті над містом: щойно виконана місія чи готова функція
-  if (C.reduce) return;
+  if (C.reduce || C.mode!=='detail' || C.L?.run==='pause' || !renderer3D) return;
   for (let i = 0; i < 60; i++) pt({ type: 'conf', x: 120 + Math.random() * 720, y: -10, vx: (Math.random() - .5) * 60, vy: 60 + Math.random() * 120, g: 40, ttl: 2.4, col: ['#ff8fa3', '#6aa8ff', '#ffd34d', '#2fb97a', '#b79bff'][i % 5] });
   C.flash = 1;
 }
@@ -96,6 +145,9 @@ export function cityMarkup(S) {
   const lab = `Рівень ${level+1}. ${unlocked.join(', ')} Місто компанії «${S.s.company.name}»: ${main.map(p => placeName(p).toLowerCase()).join(', ')}. У команді ${people} ${plural(people, 'людина', 'людини', 'людей')}.`;
   return `<canvas class="lv-scene lv-city" width="${W}" height="${H}" role="img" aria-label="${esc(lab)}" data-rivals="${S.rivalCount}" data-owned="${plan.filter(b=>b.owned).length}" data-shops="${shops}" data-level="${level+1}" data-walkers="${walkers}" data-cars="${cars}" data-people="${people}" data-b="${plan.map(p => p.k).join(',')}"></canvas>
     <div class="city-camera" role="group" aria-label="Камера міста">
+      <select class="city-quality" aria-label="Графіка міста" title="Легке 3D для слабких ПК. 2D для мінімального навантаження.">
+        <option value="auto">Авто</option><option value="eco">Легке 3D</option><option value="detail">Детальне 3D</option><option value="flat">2D</option>
+      </select>
       <small>Тягни для повороту й нахилу. Масштабуй коліщатком або двома пальцями.</small>
       ${[['left','Повернути ліворуч','↶'],['right','Повернути праворуч','↷'],['out','Віддалити','−'],['in','Наблизити','+'],['home','Повернути початковий ракурс','Усе місто']].map(([key,title,symbol])=>`${key==='in'?'<span>100%</span>':''}<button type="button" data-camera="${key}" title="${title}" aria-label="${title}">${symbol}</button>`).join('')}
     </div>
@@ -105,7 +157,17 @@ export function cityMarkup(S) {
 // підключає canvas до стану й запускає (або одноразово малює) сцену
 export function paintCity(root, S, L) {
   const cv = root.querySelector('canvas.lv-city'); if (!cv) return;
-  loadCity3D();
+  // Годинник і автопілот змінюють tick частіше, ніж оновлюється місто.
+  // Зміни бізнесу створюють нове полотно під час render().
+  if(cv===C.cv && C.S===S && C.L===L && C.run===L.run && C.week===S.s.week &&
+     C.tool===(L.tool||'') && C.heat===!!L.heat && C.fmt===(S.s.flags.format||'online')){
+    const target=L.tick%2?19:10;
+    if(C.target!==target && !ON()) requestDraw();
+    C.target=target;
+    return;
+  }
+  C.run=L.run; C.week=S.s.week;
+  C.scene=null;
   C.progress = cityProgress(S); C.S = S; C.L = L; C.fmt = S.s.flags.format || 'online'; C.plan = cityPlan(S);
   cv.parentElement.querySelectorAll('.lv-places button').forEach(button => button.setAttribute('aria-expanded',String(L.panel === button.dataset.k)));
   C.tool = !ON() && L.tool ? L.tool : ''; C.heat = !ON() && !!L.heat; C.build = ON() ? [] : builds(S).items; if (!C.tool) C.ht = null;
@@ -114,16 +176,24 @@ export function paintCity(root, S, L) {
   C.target = L.tick % 2 ? 19 : 10;
   C.reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (cv !== C.cv) { // нове полотно: прив'язуємо події
-    const scale = Math.min(1.5,Math.max(1, (cv.clientWidth || W) * (window.devicePixelRatio || 1) / W));
-    cv.width = Math.round(W*scale); cv.height = Math.round(H*scale);
-    C.cv = cv; C.hov = null; C.tip = null;
+    C.cv=cv; C.hov=null; C.tip=null; C.projection=null;
+    watchCanvas(cv);
+    applyGraphics();
+    cv.parentElement.querySelector('.city-quality').addEventListener('change',e=>{
+      preference=e.target.value;
+      if(!document.documentElement.hasAttribute('data-teacher')){
+        try {localStorage.setItem(preferenceKey,preference);}catch{}
+      }
+      misses=0;
+      applyGraphics();
+      requestDraw();
+    });
     const stage = cv.parentElement; let tip = stage.querySelector('.lv-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'lv-tip'; tip.hidden = true; stage.appendChild(tip); } C.tipEl = tip;
-    cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.ht = null; C.tipEl.hidden = true; cv.style.cursor = ''; });
+    cv.addEventListener('mousemove', onMove); cv.addEventListener('mouseleave', () => { C.hov = null; C.ht = null; C.tipEl.hidden = true; cv.style.cursor = ''; requestDraw(); });
     cv.addEventListener('click', e => { onMove(e); if (C.tool && !ON()) { if (C.ht) cv.dispatchEvent(new CustomEvent('city-build', { bubbles: true, detail: { k: C.tool, i: C.ht[0], j: C.ht[1] } })); } else { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new CustomEvent('city-go', { bubbles: true, detail: C.hov ? { k: C.hov, branch:C.hoverBranch, x: (C.mx - r.left) / r.width, y: (C.my - r.top) / r.height } : '' })); } });
     if (C.reduce) C.hour = C.target; // без плавної зміни дня й ночі
   }
-  if (C.reduce) { C.flash = 0; C.hour = C.target; draw(); return; }
-  if (!C.raf) { C.last = performance.now(); C.raf = requestAnimationFrame(frame); }
+  requestDraw();
 }
 
 function geo(i, j, Hh, ins) { const [x, y] = px(i, j), w = TW / 2 - ins * 2, d = TH / 2 - ins, cxm = x, cym = y + TH / 2; return { L: [cxm - w, cym], R: [cxm + w, cym], T: [cxm, cym - d], B: [cxm, cym + d], H: Hh, cxm, cym }; }
@@ -476,67 +546,120 @@ function festivalBalloons() {
 }
 
 let renderer3D, loading3D, cameraTools;
-const views = new WeakMap(), controls = new WeakMap();
+const views = new WeakMap(),
+  controls = new WeakMap();
 function cityView() {
-  if (!views.has(C.S)) views.set(C.S,{});
-  return views.get(C.S)[C.fmt] ??= cameraTools.defaultView();
+  if (!views.has(C.S)) views.set(C.S, {});
+  return (views.get(C.S)[C.fmt] ??= cameraTools.defaultView());
 }
-function cameraChanged(){
-  C.hov=null;
-  C.tipEl.hidden=true;
-  if(C.reduce && !C.cameraFrame) C.cameraFrame=requestAnimationFrame(()=>{
-    C.cameraFrame=0;
-    draw();
-  });
+function cameraChanged() {
+  C.hov = null;
+  C.tipEl.hidden = true;
+  requestDraw();
 }
 function loadCity3D() {
-  if (loading3D || !window.WebGL2RenderingContext) return;
-  loading3D = import('./city3d.js').then(module => {
-    cameraTools = module;
-    renderer3D = module.createCity3D();
-    if (C.reduce) draw();
-  }).catch(() => { renderer3D = null; });
+  if (!window.WebGL2RenderingContext) {
+    C.noGL = true;
+    return;
+  }
+  if (loading3D || C.noGL) return;
+  loading3D = import('./city3d.js')
+    .then((module) => {
+      cameraTools = module;
+      if (C.mode === 'flat') {
+        loading3D = null;
+        return;
+      }
+      renderer3D = module.createCity3D(C.mode === 'eco');
+      if (!renderer3D) disable3D();
+      requestDraw();
+    })
+    .catch(disable3D);
+}
+function disable3D() {
+  C.noGL = true;
+  renderer3D = null;
+  const select = C.cv?.parentElement?.querySelector('.city-quality');
+  if (select) select.hidden = true;
+  requestDraw();
 }
 function renderThreeCity(nf) {
-  const blocks = C.plan.map(b => {
-    const [i,j] = position(b);
-    return {i,j,k:b.k,col:b.col || SP(b.k).c,h:b.h,build:b.build,owned:b.owned};
-  });
-  for (const b of C.build) blocks.push({i:b.i,j:b.j,k:b.t,h:bHeight(b),col:BCOL[b.t] || '#e88048'});
-  const data = {online: ON(),level:C.progress.level,night: !ON() && nf>.35,blocks,pond:POND,houses:HOUSES.map(a=>a.join(',')),lamps:LAMPS.map(a=>a.join(','))};
+  const night = !ON() && nf > 0.35;
+  if (C.scene?.night !== night) {
+    const blocks = C.plan.map((b) => {
+      const [i, j] = position(b);
+      return { i, j, k: b.k, col: b.col || SP(b.k).c, h: b.h, build: b.build, owned: b.owned };
+    });
+    for (const b of C.build)
+      blocks.push({ i: b.i, j: b.j, k: b.t, h: bHeight(b), col: BCOL[b.t] || '#e88048' });
+    const data = {
+      online: ON(),
+      eco: C.mode === 'eco',
+      level: C.progress.level,
+      night,
+      blocks,
+      pond: POND,
+      houses: HOUSES.map((a) => a.join(',')),
+      lamps: LAMPS.map((a) => a.join(',')),
+    };
+    data.key = JSON.stringify(data);
+    C.scene = data;
+  }
+  const data = C.scene,
+    blocks = data.blocks;
   const moving = [];
   streetLife(moving);
-  const actors = moving.map(({p,c})=> c || {...p,person:true});
-  for (const p of [...C.people,...C.leave]) actors.push({...p,person:true});
+  const actors = moving.map(({ p, c }) => c || { ...p, person: true });
+  for (const p of [...C.people, ...C.leave]) actors.push({ ...p, person: true });
   if (!ON()) actors.push(...C.cars);
-  for (const p of C.pk) actors.push({...p,packet:ON()});
-  if(!controls.has(C.cv)) controls.set(C.cv,cameraTools.bindCamera(C.cv,cityView,cameraChanged));
+  for (const p of C.pk) actors.push({ ...p, packet: ON() });
+  if (!controls.has(C.cv)) controls.set(C.cv, cameraTools.bindCamera(C.cv, cityView, cameraChanged));
   controls.get(C.cv)();
-  C.projection = renderer3D(cx,data,actors,C.t,cityView());
-  C.cv.dataset.renderer='three';
-  const labels=[];
-  for (const [index,b] of C.plan.entries()) {
+  C.projection = renderer3D(cx, data, actors, C.t, cityView());
+  if (C.cv.dataset.renderer !== 'three') C.cv.dataset.renderer = 'three';
+  const labels = [];
+  for (const [index, b] of C.plan.entries()) {
     delete b.labelBox;
-    const [i,j] = position(b);
-    const [x,roof]=C.projection.project(i,j,C.projection.heightOf(blocks[index]));
-    if(x<0 || x>W || roof>H+38 || roof< -40)continue;
-    let y=Math.max(16,roof-(b.k==='app' && ON()?52:43));
-    cx.font='700 13px Rubik, system-ui, sans-serif';
-    const text=b.k==='rival'?b.lab:b.branch?'Магазин №'+b.branch:b.lab||SP(b.k).n;
-    const half=Math.min(100,cx.measureText(text).width/2+16);
-    const anchor=clamp(x,half,W-half), preferred=y;
-    const occupied=()=>labels.some(l=>Math.abs(l.x-anchor)<half+l.half && Math.abs(y-l.y)<22);
-    while(y>=13 && occupied()) y-=23;
-    if(y<13){y=preferred;while(occupied()) y+=23;}
-    labels.push({x:anchor,y,half});
-    if(y!==preferred || x!==anchor){
-      cx.strokeStyle=ON()?'#b2caff':'#534673';cx.beginPath();cx.moveTo(x,roof);cx.lineTo(anchor,y);cx.stroke();
+    const [i, j] = position(b);
+    const [x, roof] = C.projection.project(i, j, C.projection.heightOf(blocks[index]));
+    if (x < 0 || x > W || roof > H + 38 || roof < -40) continue;
+    let y = Math.max(16, roof - (b.k === 'app' && ON() ? 52 : 43));
+    cx.font = '700 13px Rubik, system-ui, sans-serif';
+    const text = b.k === 'rival' ? b.lab : b.branch ? 'Магазин №' + b.branch : b.lab || SP(b.k).n;
+    const half = Math.min(100, cx.measureText(text).width / 2 + 16);
+    const anchor = clamp(x, half, W - half),
+      preferred = y;
+    const occupied = () =>
+      labels.some((l) => Math.abs(l.x - anchor) < half + l.half && Math.abs(y - l.y) < 22);
+    while (y >= 13 && occupied()) y -= 23;
+    if (y < 13) {
+      y = preferred;
+      while (occupied()) y += 23;
     }
-    if(C.hov===b.k && C.hoverBranch===b.branch){
-      cx.save();cx.lineWidth=3;poly([[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([a,b])=>C.projection.project(i+a,j+b)),null,'#fff');cx.restore();
+    labels.push({ x: anchor, y, half });
+    if (y !== preferred || x !== anchor) {
+      cx.strokeStyle = ON() ? '#b2caff' : '#534673';
+      cx.beginPath();
+      cx.moveTo(x, roof);
+      cx.lineTo(anchor, y);
+      cx.stroke();
     }
-    label(b,anchor,y,b.col || SP(b.k).c);
-
+    if (C.hov === b.k && C.hoverBranch === b.branch) {
+      cx.save();
+      cx.lineWidth = 3;
+      poly(
+        [
+          [-0.5, -0.5],
+          [0.5, -0.5],
+          [0.5, 0.5],
+          [-0.5, 0.5],
+        ].map(([a, b]) => C.projection.project(i + a, j + b)),
+        null,
+        '#fff',
+      );
+      cx.restore();
+    }
+    label(b, anchor, y, b.col || SP(b.k).c);
   }
 }
 
@@ -550,9 +673,9 @@ function draw() {
   cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
   cx.fillStyle = 'rgba(0,0,0,.09)'; cx.beginPath(); cx.ellipse(OX, OY + N * TH + SLAB + 120, 330, 20, 0, 0, 7); cx.fill();
   let rendered=false;
-  if (renderer3D && !C.tool && !C.heat) {
+  if (renderer3D && C.mode!=='flat' && !C.tool && !C.heat) {
     try { renderThreeCity(nf); rendered=true; }
-    catch (e) { console.warn('3D недоступне, повертаємося до 2D',e); renderer3D=null; }
+    catch (e) { console.warn('3D недоступне, повертаємося до 2D',e); disable3D(); }
   }
   if(!rendered) {
     cv.dataset.renderer='canvas'; C.projection=null;
@@ -569,7 +692,7 @@ function draw() {
     const v = cx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .85); v.addColorStop(0, 'rgba(214,69,69,0)'); v.addColorStop(1, `rgba(214,69,69,${.18 + .08 * Math.sin(C.t * 4)})`); cx.fillStyle = v; cx.fillRect(0, 0, W, H);
   } else if (C.mood === 'good') { const g = cx.createLinearGradient(0, 0, W, H); g.addColorStop(0, 'rgba(255,230,150,.22)'); g.addColorStop(1, 'rgba(255,230,150,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H); }
   if (C.flash > 0) { cx.fillStyle = `rgba(255,255,255,${C.flash * .35})`; cx.fillRect(0, 0, W, H); C.flash = Math.max(0, C.flash - .03); }
-  if (nf > .05) {
+  if (nf > .05 && C.mode==='detail') {
     cx.save(); cx.translate(0, C.reduce ? 0 : Math.sin(C.t * .8) * 3.5); cx.globalCompositeOperation = 'lighter';
     LAMPS.forEach(l => { const [x, y] = rendered ? C.projection.project(...l,.55) : px(l[0], l[1]), gr = cx.createRadialGradient(x + 6, y + TH / 2 - 26, 2, x + 6, y + TH / 2 - 10, 64); gr.addColorStop(0, `rgba(${ON() ? '110,200,255' : '255,214,120'},${.55 * nf})`); gr.addColorStop(1, `rgba(${ON() ? '110,200,255' : '255,214,120'},0)`); cx.fillStyle = gr; cx.beginPath(); cx.arc(x + 6, y + TH / 2 - 10, 64, 0, 7); cx.fill(); });
     plan.forEach(b => { const [x, y] = rendered ? C.projection.project(...position(b),b.h/103) : px(...position(b)), gr = cx.createRadialGradient(x, y + TH / 2 - b.h * .5, 4, x, y + TH / 2 - b.h * .5, 70); gr.addColorStop(0, `rgba(${ON() ? '110,160,255' : '255,205,110'},${.32 * nf})`); gr.addColorStop(1, `rgba(${ON() ? '110,160,255' : '255,205,110'},0)`); cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y + TH / 2 - b.h * .5, 70, 0, 7); cx.fill(); });
@@ -589,7 +712,7 @@ function drawFlatCity(nf,plan){
   if (C.fmt === 'physical') { C.cars.forEach(c => items.push({ z: c.i + c.j + .04, c })); C.pk.forEach(p => items.push({ z: p.i + p.j + .045, v: p })); } plan.forEach(b => items.push({ z: depth(b), b })); C.people.forEach(p => items.push({ z: p.i + p.j + .05, p })); C.leave.forEach(p => items.push({ z: p.i + p.j + .05, p })); TREES.forEach(o => { if (!bAt.has(o.i + ',' + o.j) && !plan.some(b=>b.at && b.at[0]===o.i && b.at[1]===o.j)) items.push({ z: o.i + o.j + .02, o }); }); C.build.forEach(x => items.push({ z: x.i + x.j + .015, x })); if (!ON()) HOUSES.forEach(h => { if (!plan.some(b => b.at && b.at[0] === h[0] && b.at[1] === h[1])) items.push({ z: h[0] + h[1] + .01, h }); }); LAMPS.forEach(l => items.push({ z: l[0] + l[1] + .03, l }));
   streetLife(items);
   items.sort((a, b) => a.z - b.z);
-  items.forEach(it => { if (it.district) building(it.district, 1, nf); else if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(buildingId(it.b)) ?? -99; building(it.b, C.reduce ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
+  items.forEach(it => { if (it.district) building(it.district, 1, nf); else if (it.c) car(it.c); else if (it.v) van(it.v); else if (it.b) { const t0 = tween.get(buildingId(it.b)) ?? -99; building(it.b, C.reduce || !C.sp ? 1 : clamp((C.t - t0) / 2.6, 0, 1), nf); } else if (it.p) person(it.p); else if (it.o) tree(it.o, nf); else if (it.h) house(it.h, nf); else if (it.x) bItem(it.x, nf); else lamp(it.l, nf); });
   if (!ON() && C.tool && C.ht) { const [i, j] = C.ht, ok = !C.htWhy; poly(dia(i, j), ok ? 'rgba(60,200,120,.42)' : 'rgba(220,70,70,.42)', ok ? '#1f9d6a' : '#d64545'); if (ok) bItem({ t: C.tool, i, j, lvl: 1, id: 0 }, nf, true); }
 
 }
@@ -637,26 +760,62 @@ function step(d) {
 }
 function frame(now) {
   C.raf = 0;
-  if (!C.cv || !C.cv.isConnected || C.reduce) return;
-  if (renderer3D && (document.hidden || now-C.last<1000/30)) { C.raf=requestAnimationFrame(frame); return; }
-  const dt = Math.min(.1, (now - C.last) / 1000); C.last = now;
-  const L = C.L, running = L && L.run !== 'pause'; C.sp = running ? (L.kind === 'play' ? 1 : 3) : 0;
-  // день і ніч плавно доходять до потрібної години, навіть на паузі
-  const dh = C.target - C.hour; C.hour += Math.sign(dh) * Math.min(Math.abs(dh), dt * 6);
-  if (running || C.people.length || C.P.length) step(dt * (running ? C.sp : .0001));
+  if (!C.cv?.isConnected || !C.visible || document.hidden) return;
+  const running = C.L.run !== 'pause';
+  const budget = frameBudget(
+    C.mode,
+    running,
+    C.reduce,
+    C.L.panel || C.tool || C.heat || !renderer3D,
+    strained,
+  );
+  const elapsed = now - C.last;
+  if (!C.dirty && !budget) return;
+  if (!C.dirty && elapsed + 1 < budget) {
+    C.raf = requestAnimationFrame(frame);
+    return;
+  }
+  const animate = budget && elapsed + 1 >= budget;
+  if (!C.dirty && animate && preference === 'auto') {
+    // Враховуємо тільки послідовні запізнення активної анімації.
+    misses = elapsed > budget * 1.7 ? misses + 1 : 0;
+    if (misses >= 6) {
+      if (C.mode === 'detail') {
+        slow = true;
+        applyGraphics();
+      } else strained = true;
+      misses = 0;
+    }
+  }
+  C.dirty = false;
+  if (animate) {
+    const dt = Math.min(0.25, elapsed / 1000);
+    C.last = now;
+    C.sp = C.L.kind === 'play' ? 1 : 3;
+    const dh = C.target - C.hour;
+    C.hour += Math.sign(dh) * Math.min(Math.abs(dh), dt * 6);
+    step(dt * C.sp);
+  } else if (!budget) {
+    C.sp = 0;
+    C.hour = C.target;
+    C.last = now;
+    C.flash = 0;
+  }
   draw();
-  C.raf = requestAnimationFrame(frame);
+  if (budget && !C.raf) C.raf = requestAnimationFrame(frame);
 }
+
 // наведення: яка будівля під курсором
 const inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > y) !== (pts[j][1] > y) && x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c; return c; };
 function onMove(e) {
+  const oldHit=C.hov, oldBranch=C.hoverBranch, oldTile=C.ht;
   C.mx = e.clientX; C.my = e.clientY;
   const r = C.cv.getBoundingClientRect(), k = W / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k - (C.reduce ? 0 : Math.sin(C.t * .8) * 3.5);
   if (C.tool && !ON()) {
     const gi = ((y - OY) / (TH / 2) + (x - OX) / (TW / 2)) / 2, gj = ((y - OY) / (TH / 2) - (x - OX) / (TW / 2)) / 2, i = Math.floor(gi), j = Math.floor(gj);
     C.ht = i >= 0 && j >= 0 && i < N && j < N ? [i, j] : null; C.htWhy = C.ht ? tileWhy(C.S, i, j) : 'Поза картою.'; C.hov = null; C.cv.style.cursor = C.ht ? (C.htWhy ? 'not-allowed' : 'copy') : '';
     const tip = C.tipEl; if (tip) { if (C.ht) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; tip.innerHTML = C.htWhy ? `<b>Тут не можна</b>${esc(C.htWhy)}` : `<b>${esc(BUILD[C.tool].t)}</b>Ціна ${Math.round(buildCost(C.S, C.tool)).toLocaleString('uk')} ₴. Попит тут ${Math.round(demandAt(i, j) * 100)}%.`; } else tip.hidden = true; }
-    if (C.reduce) draw(); return;
+    if (oldTile?.[0]!==C.ht?.[0] || oldTile?.[1]!==C.ht?.[1]) requestDraw(); return;
   }
   let hit = null; C.hoverBranch = null;
   for (const b of C.plan) {
@@ -679,5 +838,5 @@ function onMove(e) {
   C.hov = hit; C.cv.style.cursor = hit ? 'pointer' : '';
   const tip = C.tipEl; if (!tip) return;
   if (hit) { tip.hidden = false; tip.style.left = Math.min(e.clientX - r.left + 16, r.width - 230) + 'px'; tip.style.top = (C.cv.offsetTop + e.clientY - r.top + 16) + 'px'; const bx = hit.startsWith('b:') && C.build.find(q => 'b:' + q.id === hit); tip.innerHTML = bx ? `<b>${esc(BUILD[bx.t].t)}, рівень ${bx.lvl}</b>${esc(buildInfo(C.S, bx))}` : `<b>${esc(hit === 'rival' ? C.plan.find(b=>b.k===hit && b.branch===C.hoverBranch).lab : SP(hit).n + (C.hoverBranch ? ' №'+C.hoverBranch : ''))}</b>${esc(hit === 'rival' ? (C.S.ownsRival(C.hoverBranch) ? 'Ваша компанія · +6% до потоку' : 'Переглянути ціну викупу') : SP(hit).d)}`; } else tip.hidden = true;
-  if (C.reduce) draw();
+  if(oldHit!==hit || oldBranch!==C.hoverBranch) requestDraw();
 }

@@ -2,11 +2,15 @@ import * as T from './three.module.min.js';
 
 export { bindCamera, defaultView } from './city-camera.js';
 // One orthographic unit projects onto a 84 × 42 diamond, matching the map and its hit areas.
-export function createCity3D() {
+export function createCity3D(light = false) {
   const canvas = document.createElement('canvas');
-  const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
+  const context = canvas.getContext('webgl2', {
+    alpha: true,
+    antialias: !light,
+    powerPreference: 'low-power',
+  });
   if (!context) return null;
-  const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
+  const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: !light });
   const scene = new T.Scene(),
     scale = 42 * Math.SQRT2;
   const camera = new T.OrthographicCamera(-480 / scale, 480 / scale, 306 / scale, -294 / scale, 0.1, 80);
@@ -35,24 +39,35 @@ export function createCity3D() {
     glow = new T.MeshBasicMaterial(),
     matrix = new T.Object3D(),
     color = new T.Color();
+  const simple = {
+    sphere: new T.IcosahedronGeometry(1, 0),
+    pole: new T.CylinderGeometry(1, 1, 1, 6),
+    cone: new T.ConeGeometry(1, 1, 1, 5),
+  };
+  let eco = light;
   function batch(dynamic) {
     const groups = new Map();
     function reset() {
-      for (const mesh of groups.values()) mesh.count = 0;
+      for (const [key, mesh] of groups) {
+        mesh.count = 0;
+        const type = key.split(':')[0];
+        mesh.geometry = (eco && simple[type]) || shapes[type];
+        mesh.receiveShadow = !eco && mesh.material === solid;
+      }
     }
     function add(type, tint, x, y, z, w, h, d, ry = 0, rz = 0, rx = 0) {
       const lit = typeof tint !== 'string' || !tint.startsWith('!');
-      const key = type + lit;
+      const key = type + ':' + lit;
       let m = groups.get(key);
       if (!m) {
         m = new T.InstancedMesh(
-          shapes[type],
+          (eco && simple[type]) || shapes[type],
           lit ? solid : glow,
-          dynamic ? 1024 : type === 'box' ? 8192 : 1024,
+          dynamic ? (type === 'box' ? 1024 : 256) : type === 'box' ? 8192 : 1024,
         );
         m.frustumCulled = false;
         m.count = 0;
-        m.receiveShadow = lit;
+        m.receiveShadow = lit && !eco;
         m.castShadow = lit && !dynamic;
         scene.add(m);
         groups.set(key, m);
@@ -66,8 +81,12 @@ export function createCity3D() {
     }
     function flush() {
       for (const m of groups.values()) {
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        if (!m.count) continue;
+        for (const attribute of [m.instanceMatrix, m.instanceColor]) {
+          attribute.clearUpdateRanges();
+          attribute.addUpdateRange(0, m.count * attribute.itemSize);
+          attribute.needsUpdate = true;
+        }
       }
     }
     return { add, reset, flush };
@@ -126,8 +145,9 @@ export function createCity3D() {
     const road = i === 5 || j === 5,
       n = rnd(i + 2, j + 3);
     const base = online ? '#172951' : '#bc8260';
-    box(base, i, -0.226, j, 1, 0.395, 1);
-    box(online ? '#192855' : '#79ad52', i, -0.065, j, 1, 0.125, 1);
+    if (!eco) box(base, i, -0.226, j, 1, 0.395, 1);
+    if (eco) box(base, i, -0.215, j, 1, 0.424, 1);
+    else box(online ? '#192855' : '#79ad52', i, -0.065, j, 1, 0.125, 1);
     box(
       online ? (n > 0.5 ? '#243866' : '#233260') : n > 0.55 ? '#a5d475' : '#94cb6e',
       i,
@@ -196,6 +216,14 @@ export function createCity3D() {
       const floors = Math.max(1, Math.floor(H / 0.305));
       for (let a = 0; a < floors; a++) {
         const y = 0.122 + (H * (a + 0.52)) / floors;
+        if (eco) {
+          const glass = online ? accent : night ? gold : '#70b8dd';
+          for (const side of [-1, 1]) {
+            box(glass, x + 0.39 * side, y, z, 0.025, 0.129, 0.64);
+            box(glass, x, y, z + 0.39 * side, 0.64, 0.129, 0.025);
+          }
+          continue;
+        }
         // Simpler rear glazing keeps all four sides readable while orbiting.
         for (const side of [0, 1]) {
           const strip = (tint, offset, h, w, t) =>
@@ -328,6 +356,8 @@ export function createCity3D() {
     box('#bb6e51', x + 0.141, 0.692, z - 0.19, 0.103, 0.225, 0.129);
   }
   function build(data) {
+    eco = data.eco;
+    renderer.shadowMap.enabled = !eco;
     fixed.reset();
     online = data.online;
     level = data.level;
@@ -376,6 +406,7 @@ export function createCity3D() {
         }
         if (r < 0.62) tree(i - 0.083, j + 0.037, 0.75 + r * 0.62, r < 0.32);
         if (r > 0.83 && level >= 2) tree(i + 0.19, j - 0.19, 0.63, true);
+        if (eco) continue;
         for (let a = 0; a < 3; a++) {
           const x = i + 0.32 - a * 0.115,
             z = j + 0.31;
@@ -410,6 +441,11 @@ export function createCity3D() {
     for (const m of moving) {
       const { i: x, j: z, col: c } = m;
       if (m.person) {
+        if (eco) {
+          actors.add('box', c, x, 0.16, z, 0.13, 0.245, 0.1);
+          actors.add('sphere', '#ffcb99', x, 0.335, z, 0.083, 0.09, 0.08);
+          continue;
+        }
         const swing = Math.sin(time * 8 + m.ph) * 0.033;
         for (let a of [-1, 1])
           actors.add('box', '#3b4361', x + a * 0.03, 0.106, z + swing * a, 0.045, 0.114, 0.048);
@@ -423,6 +459,7 @@ export function createCity3D() {
           actors.add('box', color, x + (turn ? v : u), y, z + (turn ? u : v), turn ? d : w, h, turn ? w : d);
         car(c || white, 0, 0.139, 0, 0.456, 0.138, 0.223);
         car('#314064', 0, 0.235, 0, 0.264, 0.092, 0.193);
+        if (eco) continue;
         car(c || white, 0, 0.285, 0, 0.219, 0.033, 0.192);
         for (let a of [-1, 1]) {
           car(gold, (m.direction || m.dir || 1) * 0.23, 0.148, a * 0.069, 0.013, 0.051, 0.049);
@@ -457,9 +494,9 @@ export function createCity3D() {
   }
   return (ctx, data, moving, time, { angle, tilt, zoom, x, y }) => {
     if (renderer.getContext().isContextLost()) throw Error('WebGL context lost');
-    const w = Math.min(1440, ctx.canvas.width);
-    const key = JSON.stringify(data);
-    const tick = [key, w, angle, tilt, zoom, x, y, Math.floor(time * 24)].join(':');
+    const w = Math.min(data.eco ? 640 : 1440, ctx.canvas.width);
+    const key = data.key;
+    const tick = [key, w, angle, tilt, zoom, x, y, time].join(':');
     if (lastFrame !== tick) {
       if (cached.width !== w) {
         cached.width = w;
