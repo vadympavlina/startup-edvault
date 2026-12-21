@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Фінальне опитування · Симулятор стартапу · Edvault</title>
+  <meta name="description" content="Пригадайте 10 етапів створення стартапу та збережіть свої відповіді в одному PDF.">
+  <meta name="theme-color" content="#f2f5f4">
+  <meta property="og:title" content="Мій шлях у стартапі · Фінальне опитування">
+  <meta property="og:description" content="Пригадайте 10 етапів створення стартапу та збережіть свої відповіді в одному PDF.">
+  <meta property="og:image" content="https://startup.edvault.online/assets/og/startup.png">
+  <meta property="og:url" content="https://startup.edvault.online/survey/">
+  <link rel="icon" type="image/svg+xml" href="../icons/startup.svg">
+  <link rel="apple-touch-icon" href="../icons/startup-180.png">
+  <link rel="preload" as="font" type="font/woff2" href="../startupsim/fonts/rubik-cyr.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="../startupsim/fonts/golos-cyr.woff2" crossorigin>
+  <link rel="stylesheet" href="./survey.css">
+  <link rel="modulepreload" href="./questions.js">
+  <link rel="modulepreload" href="../startupsim/js/icons.js">
+  <script type="module" src="./survey.js"></script>
+</head>
+<body>
+  <a class="sv-skip" href="#answers">Перейти до запитань</a>
+  <header class="sv-bar">
+    <div class="sv-wrap sv-row">
+      <div class="sv-brand">
+        <img src="../icons/startup.svg" width="42" height="42" alt="">
+        <span>Симулятор стартапу</span>
+      </div>
+      <div id="status" role="status" class="sv-status"></div>
+      <button id="clear" type="button" class="sv-button sv-bin" aria-label="Очистити відповіді" title="Очистити відповіді" aria-haspopup="dialog" disabled>
+        <span data-icon="trash"></span>
+      </button>
+      <button type="submit" form="answers" class="sv-button sv-primary" disabled>
+        <span data-icon="save"></span><span>Зберегти PDF</span>
+      </button>
+    </div>
+    <div class="sv-wrap sv-mobile">
+      <label for="jump"><span data-icon="menu"></span>Етапи<span data-icon="down"></span></label>
+      <select id="jump" aria-label="Перейти до етапу"></select>
+      <progress aria-label="Заповнено відповідей"></progress>
+      <strong class="sv-count"></strong>
+    </div>
+  </header>
+
+  <main class="sv-wrap">
+    <section class="sv-cover" aria-labelledby="title">
+      <div class="sv-badge"><span data-icon="flag"></span>Фінальне опитування</div>
+      <h1 id="title">Мій шлях у <span>стартапі</span></h1>
+      <p>Поділіться тим, що запам’яталося на кожному етапі.<br> Достатньо одного-двох речень на запитання.</p>
+      <button type="button" id="resume" hidden><span></span><span data-icon="arrowDown"></span></button>
+      <img src="./launch.svg" width="480" height="224" alt="">
+      <svg class="sv-rocket" viewBox="196 0 193 205" aria-hidden="true" fill="none" stroke="#1d2433" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+        <use href="./launch.svg#rocket"/>
+        <use href="./launch.svg#twinkle" transform="translate(367 117)"/>
+        <use href="./launch.svg#star" transform="translate(247 35) rotate(-13) scale(.8)"/>
+        <path d="m217 141 27-24M254 173l24-27M288 17v12m-6-6h12M342 152v12m-6-6h12"/>
+      </svg>
+    </section>
+
+    <noscript>Щоб заповнити опитування, увімкніть JavaScript і перезавантажте сторінку.</noscript>
+    <div class="sv-layout">
+      <nav class="sv-paper sv-map" aria-label="Етапи опитування">
+        <div class="sv-progress"><h2>Мій прогрес</h2><strong class="sv-count"></strong></div>
+        <progress aria-label="Заповнено відповідей"></progress>
+        <ol id="stages"></ol>
+      </nav>
+      <form id="answers" novalidate autocomplete="off">
+        <div id="cards"></div>
+        <div class="sv-paper sv-end">
+          <span data-icon="flag"></span>
+          <div><h2 id="end-title">Фініш</h2><p id="end-text">Дайте всі відповіді, щоб зберегти PDF.</p></div>
+          <button type="submit" class="sv-button sv-primary" disabled>
+            <span data-icon="save"></span><span>Зберегти PDF</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <div class="sv-tile" data-color="pink" data-icon="trash"></div>
+    <h2 id="confirm-title">Очистити всі відповіді?</h2>
+    <p id="confirm-text">Чернетку опитування буде видалено з цього браузера. Прогрес гри й завантажені PDF залишаться.</p>
+    <div class="sv-actions">
+      <button class="sv-button" id="cancel" autofocus>Скасувати</button>
+      <button class="sv-button sv-delete" id="erase">Очистити все</button>
+    </div>
+  </dialog>
+  <div id="notice" role="status" aria-atomic="true"></div>
+</body>
+</html>

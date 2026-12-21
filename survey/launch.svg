@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="224" viewBox="0 0 480 224" fill="none" stroke="#1D2433" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="twinkle" d="M0-14Q2-2 12 0 2 2 0 14-2 2-12 0-2-2 0-14Z" fill="#ffe680"/>
+    <path id="star" d="M0-17 5-6 17-5 8 4 10 16 0 10-11 16-8 4-17-5-5-6Z" fill="#ffe680"/>
+  </defs>
+  <!-- Пунктирна траєкторія й планета -->
+  <path d="M8 161C83 179 140 64 83 81S106 213 230 109" stroke-dasharray="6 8" stroke-width="2.4"/>
+  <g transform="translate(143 55) rotate(-26)" stroke-width="2.8">
+    <circle r="25" fill="#ffc9d9"/>
+    <path d="M-21 13Q5 3 22-10Q28 18 4 24Q-13 28-21 13" fill="#f798b7" stroke="none"/>
+    <path d="M-23-10C-60-7-58 13 0 13S60-7 23-10L25-2C46 2 29 5 0 5S-47 2-25-2Z" fill="#ffe680"/>
+    <path d="M-12-10Q-10-14-4-16" stroke="white" stroke-width="4"/>
+  </g>
+  <use href="#star" transform="translate(46 45) rotate(-15) scale(.83)"/>
+  <use href="#twinkle" transform="translate(216 68) scale(.92)"/>
+  <use href="#twinkle" transform="translate(394 108) scale(1.22)"/>
+  <use href="#star" transform="translate(438 44) rotate(12)"/>
+  <path d="M187 107h10m-5-5v10M390 47h10m-5-5v10M350 120h9m-4-5v10" stroke-width="2.7"/>
+  <g fill="#1D2433" stroke="none">
+    <circle cx="82" cy="23" r="3"/><circle cx="197" cy="24" r="2.5"/><circle cx="415" cy="72" r="3"/><circle cx="365" cy="81" r="2"/><circle cx="154" cy="123" r="3"/>
+  </g>
+  <!-- Слід і хмарки -->
+  <path d="M240 114 88 242H279L285 129Z" stroke="none" fill="#fff"/>
+  <path d="M24 236Q30 207 68 216Q78 176 125 186Q146 148 183 163L246 110 282 141 260 186Q284 165 310 182Q330 126 386 158Q390 135 420 134Q447 132 455 156Q469 145 493 151V241H22Z" fill="#fff"/>
+  <path d="M117 220Q130 193 162 202Q183 175 213 190M316 203Q326 180 356 190Q372 171 399 179Q418 148 452 169" stroke="#c6c4f7" stroke-width="6"/>
+  <path d="M212 241Q232 196 274 219Q303 184 336 208Q407 167 436 222Q461 179 495 196V243Z" fill="#ebeaff" stroke-width="2.8"/>
+  <path d="m220 122-36 25M303 141l-14 24M188 128l18-13M227 179l-9 12" stroke-width="3"/>
+  <!-- Ракета -->
+  <g id="rocket" transform="translate(290 89) rotate(39)">
+    <path d="M-23 54C-29 78-15 105 0 130 15 105 29 78 23 54Z" fill="#ff8943"/>
+    <path d="M-12 60Q-18 75 0 111Q18 75 12 60" fill="#ffe56d" stroke="none"/>
+    <path d="M-22 2Q-66 15-62 66L-29 47H29L62 66Q66 15 22 2Z" fill="#7561ef"/>
+    <path d="M-30 41-26 61Q0 69 26 61L30 41Z" fill="#8e9ebf"/>
+    <path d="M-30 47Q-59-28-4-89Q0-94 4-89Q59-28 30 47Q0 56-30 47Z" fill="#fff"/>
+    <path d="M3-83Q59-23 29 45L9 49Q35-17 3-83Z" stroke="none" fill="#dadcf9"/>
+    <path d="M-26-54Q-20-71-4-89Q0-94 4-89Q20-71 26-54Q0-43-26-54Z" fill="#7861fa"/>
+    <path d="M-5-79-13-67" stroke="white" stroke-width="4"/>
+    <circle cy="-12" r="23" fill="#ffe680"/>
+    <circle cy="-12" r="16" fill="#78ccff"/>
+    <path d="M-9-13Q-7-20-2-21" stroke="white" stroke-width="4"/>
+    <path d="M-35 31Q0 40 35 31L30 47Q0 56-30 47Z" fill="#7662ee"/>
+    <path d="M0 22Q-14 31-5 71Q0 80 5 71Q14 31 0 22Z" fill="#ffe680"/>
+  </g>
+  <use href="#twinkle" transform="translate(164 190) scale(.84)"/>
+  <use href="#twinkle" transform="translate(367 169) scale(.65)"/>
+</svg>
