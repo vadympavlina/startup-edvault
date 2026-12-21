@@ -29,7 +29,7 @@
         <span>Симулятор стартапу</span>
       </div>
       <div id="status" role="status" class="sv-status"></div>
-      <button id="clear" type="button" class="sv-button sv-bin" aria-label="Очистити відповіді" title="Очистити відповіді" aria-haspopup="dialog" disabled>
+      <button id="clear" type="button" class="sv-button sv-bin" aria-label="Очистити опитування" title="Очистити опитування" aria-haspopup="dialog" disabled>
         <span data-icon="trash"></span>
       </button>
       <button type="submit" form="answers" class="sv-button sv-primary" disabled>
@@ -38,7 +38,10 @@
     </div>
     <div class="sv-wrap sv-mobile">
       <label for="jump"><span data-icon="menu"></span>Етапи<span data-icon="down"></span></label>
-      <select id="jump" aria-label="Перейти до етапу"></select>
+      <select id="jump" aria-label="Перейти до етапу">
+        <option value="" disabled selected>Оберіть етап</option>
+        <option value="profile">Мої дані</option>
+      </select>
       <progress aria-label="Заповнено відповідей"></progress>
       <strong class="sv-count"></strong>
     </div>
@@ -64,9 +67,43 @@
       <nav class="sv-paper sv-map" aria-label="Етапи опитування">
         <div class="sv-progress"><h2>Мій прогрес</h2><strong class="sv-count"></strong></div>
         <progress aria-label="Заповнено відповідей"></progress>
+        <button class="sv-link" id="profile-link" type="button">
+          <span data-icon="user"></span> Мої дані<span class="sv-sr"></span><span aria-hidden="true" data-icon="right"></span>
+        </button>
         <ol id="stages"></ol>
       </nav>
       <form id="answers" novalidate autocomplete="off">
+        <section class="sv-paper sv-card" id="profile" aria-labelledby="profile-title">
+          <div class="sv-head">
+            <span class="sv-tile" data-color="lilac" data-icon="user"></span>
+            <div>
+              <h2 id="profile-title">Про вас і стартап</h2>
+              <p>Заповніть усі поля. Ці дані з’являться у PDF.</p>
+            </div>
+          </div>
+          <div class="sv-details">
+            <div>
+              <label for="firstName">Ім’я</label>
+              <input id="firstName" type="text" required maxlength="48" placeholder="Марта" autocomplete="given-name" enterkeyhint="next">
+              <p class="sv-error" id="error-firstName" hidden>Вкажіть своє ім’я.</p>
+            </div>
+            <div>
+              <label for="lastName">Прізвище</label>
+              <input id="lastName" type="text" required maxlength="48" placeholder="Коваль" autocomplete="family-name" enterkeyhint="next">
+              <p class="sv-error" id="error-lastName" hidden>Вкажіть своє прізвище.</p>
+            </div>
+            <div>
+              <label for="group">Група</label>
+              <input id="group" type="text" required maxlength="40" placeholder="IT-24" enterkeyhint="next">
+              <p class="sv-error" id="error-group" hidden>Вкажіть свою групу.</p>
+            </div>
+            <div>
+              <label for="startup">Назва стартапу</label>
+              <input id="startup" type="text" required maxlength="100" placeholder="Совеня" enterkeyhint="next">
+              <p class="sv-error" id="error-startup" hidden>Напишіть назву стартапу.</p>
+            </div>
+          </div>
+        </section>
         <div id="cards"></div>
         <div class="sv-paper sv-end">
           <span data-icon="flag"></span>
@@ -81,8 +118,8 @@
 
   <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <div class="sv-tile" data-color="pink" data-icon="trash"></div>
-    <h2 id="confirm-title">Очистити всі відповіді?</h2>
-    <p id="confirm-text">Чернетку опитування буде видалено з цього браузера. Прогрес гри й завантажені PDF залишаться.</p>
+    <h2 id="confirm-title">Очистити опитування?</h2>
+    <p id="confirm-text">Ваші дані та відповіді буде видалено з цього браузера. Прогрес гри й завантажені PDF залишаться.</p>
     <div class="sv-actions">
       <button class="sv-button" id="cancel" autofocus>Скасувати</button>
       <button class="sv-button sv-delete" id="erase">Очистити все</button>

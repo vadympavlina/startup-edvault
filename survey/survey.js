@@ -14,7 +14,10 @@ const bar = document.querySelector('.sv-bar');
 let checked = false;
 let busy = false;
 const resume = $('resume');
-let active = -1;
+const profile = $('profile');
+const profileInputs = [...profile.querySelectorAll('input')];
+const profileLink = $('profile-link');
+let activeLink;
 let noticeTimer;
 
 for (const el of document.querySelectorAll('[data-icon]')) {
@@ -63,59 +66,96 @@ const fields = questions.map(({ id, title, prompt, hint, icon: symbol, color }, 
   const option = new Option('', id);
   jump.add(option);
 
-  input.addEventListener('input', () => {
-    if (checked) $('notice').textContent = '';
-    refresh();
-    store();
-  });
   return { id, card, input, link, option, showHint, title, number };
 });
 
 const answered = value => /[^\s\u200B-\u200F\u2060\uFEFF]/u.test(value);
-const readAnswers = () => Object.fromEntries(fields.map(({ id, input }) => [id, input.value]));
-
+// Плоский формат v1 дає змогу продовжити старі чернетки без полів учня.
+const controls = [...profileInputs, ...fields.map(f => f.input)];
+const readDraft = () => Object.fromEntries(controls.map(input => [input.id, input.value]));
+const clean = value => value.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '')
+  .trim().replace(/\s+/gu, ' ');
 const firstBlank = () => fields.findIndex(f => !answered(f.input.value));
+const validDetail = input => {
+  const value = clean(input.value);
+  return input.id === 'firstName' || input.id === 'lastName' ? /\p{L}/u.test(value) : answered(value);
+};
+const missingDetail = () => profileInputs.find(input => !validDetail(input));
+
+function pdfName({ firstName, lastName }) {
+  // Залишаємо українські літери, апострофи й дефіси. Обмежуємо довжину в байтах для файлових систем.
+  const encoder = new TextEncoder();
+  function part(value) {
+    let result = '';
+    for (const ch of value.replace(/[^\p{L}\p{M}\p{N}\p{Pd}'’ʼ]+/gu, ' ').trim()) {
+      if (encoder.encode(result + ch).length > 96) break;
+      result += ch;
+    }
+    return result.trim();
+  }
+  return part(firstName) + ' ' + part(lastName) + ' — Мій шлях у стартапі.pdf';
+}
+
+function markField(input, valid) {
+  const error = $('error-' + input.id);
+  const missing = checked && !valid;
+  error.hidden = !missing;
+  if (missing) {
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', error.id);
+  } else {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  }
+}
+
+function markLink(link, filled, symbol, label) {
+  const missing = checked && !filled;
+  const state = filled ? 'done' : missing ? 'missing' : 'empty';
+  if (link.dataset.state === state) return;
+  link.dataset.state = state;
+  link.classList.toggle('is-done', filled);
+  link.classList.toggle('is-missing', missing);
+  link.firstElementChild.innerHTML = filled ? icon('check', 18) : symbol;
+  const suffix = filled ? ' — заповнено' : missing ? ' — пропущено' : '';
+  link.querySelector('.sv-sr').textContent = suffix;
+  label.option.textContent = label.text + suffix;
+}
 
 function refresh() {
+  for (const input of profileInputs) markField(input, validDetail(input));
+  const needsDetails = !!missingDetail();
+  markLink(profileLink, !needsDetails, icon('user', 17), { option: jump.options[1], text: 'Мої дані' });
   let done = 0;
   for (const { id, input, link, title, option, number } of fields) {
     const filled = answered(input.value);
     if (filled) done++;
-    const missing = checked && !filled;
-    $('error-' + id).hidden = !missing;
-    if (missing) input.setAttribute('aria-invalid', 'true');
-    else input.removeAttribute('aria-invalid');
+    markField(input, filled);
     const limit = $('limit-' + id);
     limit.hidden = input.value.length < MAX - 100;
-    if (!limit.hidden) limit.textContent = input.value.length + ' з ' + MAX + ' символів';
-
-    if (missing) input.setAttribute('aria-describedby', 'error-' + id);
-    else if (!limit.hidden) input.setAttribute('aria-describedby', 'limit-' + id);
-    else input.removeAttribute('aria-describedby');
-
-    const state = filled ? 'done' : missing ? 'missing' : 'empty';
-    if (link.dataset.state === state) continue;
-    link.dataset.state = state;
-    link.classList.toggle('is-done', filled);
-    link.classList.toggle('is-missing', missing);
-    link.firstElementChild.innerHTML = filled ? icon('check', 18) : String(number);
-    const suffix = filled ? ' — є відповідь' : missing ? ' — пропущено' : '';
-    link.querySelector('.sv-sr').textContent = suffix;
-    option.textContent = number + '. ' + title + suffix;
+    if (!limit.hidden) {
+      limit.textContent = input.value.length + ' з ' + MAX + ' символів';
+      if (filled) input.setAttribute('aria-describedby', limit.id);
+    }
+    markLink(link, filled, String(number), { option, text: number + '. ' + title });
   }
   for (const meter of document.querySelectorAll('progress')) {
     meter.max = fields.length;
     meter.value = done;
   }
   for (const count of document.querySelectorAll('.sv-count')) count.textContent = done + ' з ' + fields.length;
-  const ready = done === fields.length;
+  const ready = done === fields.length && !needsDetails;
   if (!resume.hidden) {
-    resume.hidden = ready || !done;
-    resume.firstElementChild.textContent = 'Продовжити з етапу ' + (firstBlank() + 1);
+    resume.hidden = ready || !controls.some(input => answered(input.value));
+    if (!resume.hidden) {
+      resume.firstElementChild.textContent = needsDetails ? 'Заповнити мої дані' : 'Продовжити з етапу ' + (firstBlank() + 1);
+    }
   }
   end.classList.toggle('is-done', ready);
   $('end-title').textContent = ready ? 'Усі відповіді готові!' : 'Фініш';
-  $('end-text').textContent = ready ? 'Збережіть свою роботу на пристрої.' : 'Дайте всі відповіді, щоб зберегти PDF.';
+  $('end-text').textContent = ready
+    ? 'На спільному комп’ютері після завантаження PDF очистіть опитування.'
+    : needsDetails ? 'Заповніть свої дані на початку опитування.' : 'Дайте всі відповіді, щоб зберегти PDF.';
 }
 
 function notify(message) {
@@ -132,10 +172,10 @@ function showStatus(text, error = false) {
 }
 
 function store() {
-  const answers = readAnswers();
+  const draft = readDraft();
   try {
-    if (Object.values(answers).some(Boolean)) {
-      localStorage.setItem(KEY, JSON.stringify(answers));
+    if (Object.values(draft).some(Boolean)) {
+      localStorage.setItem(KEY, JSON.stringify(draft));
       showStatus('Збережено в браузері');
     } else {
       localStorage.removeItem(KEY);
@@ -158,10 +198,11 @@ function restore(raw) {
     answers = {};
     notify('Не вдалося прочитати чернетку. Заповніть опитування ще раз.');
   }
-  for (const { id, input } of fields) {
-    input.value = typeof answers[id] === 'string' ? answers[id].slice(0, MAX) : '';
+  for (const input of controls) {
+    const value = answers[input.id];
+    input.value = typeof value === 'string' ? value.slice(0, input.maxLength) : '';
   }
-  const hasDraft = fields.some(f => answered(f.input.value));
+  const hasDraft = controls.some(input => answered(input.value));
   resume.hidden = !hasDraft;
   showStatus(hasDraft ? 'Чернетку відновлено' : 'Зберігаємо в браузері');
   refresh();
@@ -172,13 +213,27 @@ try {
   showStatus('Збереження недоступне', true);
   refresh();
 }
+$('answers').addEventListener('input', () => {
+  if ($('notice').textContent) $('notice').textContent = '';
+  refresh();
+  store();
+});
 window.addEventListener('storage', e => {
   if (e.key === KEY || e.key === null) {
     checked = false;
     restore(e.newValue);
-    notify('Відповіді оновлено в іншій вкладці.');
+    notify('Чернетку оновлено в іншій вкладці.');
   }
 });
+
+function visitProfile(input = missingDetail() || profileInputs[0]) {
+  input.focus({ preventScroll: true });
+  const height = window.visualViewport?.height ?? innerHeight;
+  const narrow = matchMedia('(max-width:580px)').matches;
+  const showField = (narrow && input !== profileInputs[0]) || profile.offsetHeight + bar.offsetHeight + 20 > height;
+  const target = showField ? input.parentElement : profile;
+  target.scrollIntoView({ block: 'start' });
+}
 
 function visit(i) {
   const { card, input } = fields[i];
@@ -189,7 +244,7 @@ function visit(i) {
 function highlight() {
   const last = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
   const line = bar.getBoundingClientRect().bottom + 100;
-  let next = 0;
+  let next = -1;
   if (last) {
     // Кілька останніх карток можуть одночасно вміститися на екрані.
     const focused = fields.findIndex(f => f.input === document.activeElement && f.input.getBoundingClientRect().top >= line - 100);
@@ -197,25 +252,36 @@ function highlight() {
   } else {
     while (fields[next + 1]?.card.getBoundingClientRect().top <= line) next++;
   }
-  if (next === active) return;
-  fields[active]?.link.removeAttribute('aria-current');
-  fields[next].link.setAttribute('aria-current', 'step');
-  active = next;
+  const link = fields[next]?.link || profileLink;
+  if (link === activeLink) return;
+  activeLink?.removeAttribute('aria-current');
+  link.setAttribute('aria-current', 'step');
+  activeLink = link;
 }
+profileLink.addEventListener('click', () => visitProfile());
+profile.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  const next = profileInputs[profileInputs.indexOf(e.target) + 1];
+  if (next) next.focus();
+  else if (missingDetail()) visitProfile();
+  else visit(0);
+});
 resume.addEventListener('click', () => {
+  if (missingDetail()) return visitProfile();
   const missing = firstBlank();
   if (missing !== -1) visit(missing);
 });
-$('cards').addEventListener('focusin', highlight);
-jump.add(new Option('Оберіть етап', '', true, true), 0);
-jump.options[0].disabled = true;
+$('answers').addEventListener('focusin', highlight);
 jump.addEventListener('change', () => {
-  const index = jump.selectedIndex - 1;
+  const id = jump.value;
   jump.selectedIndex = 0;
+  if (id === 'profile') return visitProfile();
+  const index = fields.findIndex(f => f.id === id);
   if (index >= 0) visit(index);
 });
 window.addEventListener('scroll', highlight, { passive: true });
-new ResizeObserver(highlight).observe($('cards'));
+new ResizeObserver(highlight).observe($('answers'));
 highlight();
 
 $('clear').disabled = false;
@@ -227,6 +293,7 @@ $('cancel').addEventListener('click', () => dialog.close());
 $('erase').addEventListener('click', () => {
   dialog.close();
   checked = false;
+  for (const input of profileInputs) input.value = '';
   for (const { input, showHint } of fields) {
     input.value = '';
     input.style.removeProperty('height');
@@ -234,7 +301,7 @@ $('erase').addEventListener('click', () => {
   }
   refresh();
   window.scrollTo(0, 0);
-  if (store()) notify('Відповіді очищено. Можна починати знову.');
+  if (store()) notify('Опитування очищено. Можна починати знову.');
   else notify('Не вдалося видалити збережену чернетку з браузера.');
 });
 
@@ -252,6 +319,12 @@ $('answers').addEventListener('submit', async event => {
   if (busy) return;
   checked = true;
   refresh();
+  const detail = missingDetail();
+  if (detail) {
+    visitProfile(detail);
+    notify('Заповніть усі поля розділу «Про вас і стартап».');
+    return;
+  }
   const missing = firstBlank();
   if (missing !== -1) {
     visit(missing);
@@ -264,10 +337,11 @@ $('answers').addEventListener('submit', async event => {
       ...questions[i], answer: input.value.trim(),
       fill: getComputedStyle(card.querySelector('.sv-tile')).backgroundColor,
     }));
-    const file = await makePDF(data);
+    const student = Object.fromEntries(profileInputs.map(input => [input.id, clean(input.value)]));
+    const file = await makePDF(data, student);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(file);
-    a.download = 'Мій шлях у стартапі.pdf';
+    a.download = pdfName(student);
     document.body.append(a);
     a.click();
     a.remove();

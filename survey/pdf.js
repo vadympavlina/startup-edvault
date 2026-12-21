@@ -1,27 +1,28 @@
 // Аркуші А4. Вимірюємо текст і друкуємо його тими самими локальними шрифтами.
 const W = 800, H = 1132, SCALE = 2.5;
 const LEFT = 44, TEXT = 118, RIGHT = W - LEFT, WIDTH = RIGHT - TEXT - 18;
-const TOP = 158, BOTTOM = 1050, GAP = 14, LEADING = 24;
+const BOTTOM = 1050, GAP = 10, LEADING = 24;
 const ink = '#1d2433', muted = '#44506a', violet = '#4f46e5';
 const titleFont = '700 21px Rubik, sans-serif';
 const questionFont = '500 16px "Golos Text", sans-serif';
 const answerFont = '400 18px "Golos Text", sans-serif';
+const detailFont = '600 18px Rubik, sans-serif';
 
-function wrap(ctx, text, font) {
+function wrap(ctx, text, font, width = WIDTH) {
   ctx.font = font;
   const lines = [];
   for (const para of text.replace(/\n{3,}/g, '\n\n').split('\n')) {
     let line = '';
     for (const word of para.trim().split(/\s+/)) {
       const next = line ? line + ' ' + word : word;
-      if (ctx.measureText(next).width <= WIDTH) {
+      if (ctx.measureText(next).width <= width) {
         line = next;
         continue;
       }
       if (line) lines.push(line);
       line = '';
       for (const ch of word) {
-        if (ctx.measureText(line + ch).width > WIDTH) {
+        if (ctx.measureText(line + ch).width > width) {
           lines.push(line);
           line = '';
         }
@@ -33,22 +34,42 @@ function wrap(ctx, text, font) {
   return lines;
 }
 
+// Однакова шапка на кожному аркуші. Її висоту рахуємо за найдовшою колонкою.
+function studentHeader(ctx, { firstName, lastName, group, startup }) {
+  // Довга назва групи може зайняти частину сусідньої колонки.
+  ctx.font = detailFont;
+  const groupWords = group.split(' ').map(word => Math.ceil(ctx.measureText(word).width));
+  const groupWidth = Math.min(198, Math.max(146, Math.max(...groupWords) + 36));
+  const columns = [
+    { label: 'Ім’я та прізвище', value: firstName + ' ' + lastName, x: LEFT },
+    { label: 'Група', value: group, x: LEFT + 268 },
+    { label: 'Назва стартапу', value: startup, x: LEFT + 268 + groupWidth },
+  ];
+  const step = 20;
+  for (const [index, column] of columns.entries()) {
+    const width = (columns[index + 1]?.x ?? RIGHT) - column.x - 36;
+    column.rows = wrap(ctx, column.value, detailFont, width);
+  }
+  const bottom = 158 + step * Math.max(...columns.map(column => column.rows.length));
+  return { columns, step, bottom, top: bottom + 18 };
+}
+
 // Переносимо картку цілком. Якщо відповідь довша за аркуш, повторюємо назву та запитання.
-function layout(ctx, items) {
+function layout(ctx, items, top) {
   const pages = [[]];
-  let free = BOTTOM - TOP;
+  let free = BOTTOM - top;
   items.forEach((item, i) => {
     const prompt = wrap(ctx, item.prompt, questionFont);
     const answer = wrap(ctx, item.answer, answerFont);
-    const head = 71 + prompt.length * 21;
+    const head = 60 + prompt.length * 21;
     let continued = false;
     while (answer.length) {
       const heightLeft = head + answer.length * LEADING;
-      const fitsOnNewPage = heightLeft <= BOTTOM - TOP;
+      const fitsOnNewPage = heightLeft <= BOTTOM - top;
       const move = heightLeft > free && (fitsOnNewPage || free < head + 4 * LEADING);
       if (pages.at(-1).length >= 5 || move) {
         pages.push([]);
-        free = BOTTOM - TOP;
+        free = BOTTOM - top;
       }
       const space = Math.floor((free - head) / LEADING);
       // Не залишаємо на наступному аркуші лише один рядок відповіді.
@@ -59,10 +80,18 @@ function layout(ctx, items) {
       continued = true;
     }
   });
+  // Якщо на останній сторінці самотня картка, перенесемо туди ще одну цілу відповідь.
+  const last = pages.at(-1), previous = pages.at(-2);
+  if (last.length === 1 && previous?.length >= 3 && !last[0].continued) {
+    const candidate = previous.at(-1);
+    if (!candidate.continued && candidate.height + GAP + last[0].height <= BOTTOM - top) {
+      last.unshift(previous.pop());
+    }
+  }
   return pages;
 }
 
-function draw(ctx, items, page, total, image, date) {
+function draw(ctx, items, page, total, image, date, header) {
   function box(x, y, width, height, radius, fill, border, line = 1.5) {
     ctx.beginPath();
     ctx.roundRect(x, y, width, height, radius);
@@ -81,18 +110,27 @@ function draw(ctx, items, page, total, image, date) {
   }
   ctx.fillStyle = 'white';
   ctx.fillRect(0, 0, W, H);
-  box(LEFT, 36, RIGHT - LEFT, 100, 16, '#e7e6ff', ink, 2);
+  const { columns, step, bottom, top } = header;
+  box(LEFT, 32, RIGHT - LEFT, bottom - 32, 16, '#e7e6ff', ink, 2);
   ctx.save();
   ctx.clip();
-  if (image.naturalWidth) ctx.drawImage(image, 516, 28, 244, 114);
+  if (image.naturalWidth) ctx.drawImage(image, 556, 26, 196, 92);
+  ctx.fillStyle = 'white';
+  ctx.fillRect(LEFT + 1, 116, RIGHT - LEFT - 2, bottom - 117);
   ctx.restore();
-  text('ФІНАЛЬНЕ ОПИТУВАННЯ', LEFT + 24, 72, '600 14px Rubik', violet);
-  box(LEFT + 23, 102, 320, 10, 3, '#ffe680');
-  text('Мій шлях у стартапі', LEFT + 23, 111, '700 33px Rubik');
+  text('ФІНАЛЬНЕ ОПИТУВАННЯ', LEFT + 20, 62, '600 14px Rubik', violet);
+  box(LEFT + 19, 88, 320, 10, 3, '#ffe680');
+  text('Мій шлях у стартапі', LEFT + 19, 97, '700 33px Rubik');
+  box(LEFT, 116, RIGHT - LEFT, 1.5, 0, ink);
+  for (const { x, label, rows } of columns) {
+    if (x > LEFT) box(x, 127, 1.5, bottom - 138, 0, '#c7ced9');
+    text(label, x + 18, 139, '500 14px "Golos Text"', muted);
+    rows.forEach((row, i) => text(row, x + 18, 163 + i * step, detailFont));
+  }
 
-  const spare = BOTTOM - TOP - items.reduce((n, item) => n + item.height, 0) - GAP * (items.length - 1);
+  const spare = BOTTOM - top - items.reduce((n, item) => n + item.height, 0) - GAP * (items.length - 1);
   const pad = Math.min(22, spare / items.length / 2);
-  let y = TOP;
+  let y = top;
   for (const { number, title, fill, prompt, rows, continued, height } of items) {
     const h = height + pad * 2;
     box(LEFT, y, RIGHT - LEFT, h, 15, 'white', '#c7ced9');
@@ -102,7 +140,7 @@ function draw(ctx, items, page, total, image, date) {
     text(String(number).padStart(2, '0'), LEFT + 36.5, start + 41, '700 19px Rubik');
     ctx.textAlign = 'left';
     text(title + (continued ? ' · продовження' : ''), TEXT, start + 32, titleFont);
-    let row = start + 57;
+    let row = start + 55;
     for (const s of prompt) {
       text(s, TEXT, row, questionFont, muted);
       row += 21;
@@ -159,11 +197,11 @@ function documentFile(images, width, height) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export async function makePDF(items) {
+export async function makePDF(items, student) {
   const image = document.querySelector('.sv-cover img');
   await Promise.allSettled([
     image.decode(),
-    ...[titleFont, questionFont, answerFont].map(font => document.fonts.load(font, 'Стартап Ґєії ₴ 10 Edvault')),
+    ...[titleFont, questionFont, answerFont, detailFont].map(font => document.fonts.load(font, 'Стартап Ґєії ₴ 10 Edvault')),
   ]);
   const canvas = document.createElement('canvas');
   canvas.width = W * SCALE;
@@ -171,11 +209,12 @@ export async function makePDF(items) {
   const ctx = canvas.getContext('2d', { alpha: false });
   ctx.scale(SCALE, SCALE);
   const date = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'long' }).format(new Date());
-  const pages = layout(ctx, items);
+  const header = studentHeader(ctx, student);
+  const pages = layout(ctx, items, header.top);
   const images = [];
   try {
     for (const [i, page] of pages.entries()) {
-      draw(ctx, page, i + 1, pages.length, image, date);
+      draw(ctx, page, i + 1, pages.length, image, date, header);
       const jpg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .94));
       if (!jpg || jpg.type !== 'image/jpeg') throw new Error('JPEG недоступний');
       images.push(jpg);

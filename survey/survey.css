@@ -33,7 +33,7 @@ body {
   color:var(--ink); font:16px/1.5 'Golos Text', system-ui, sans-serif;
   -webkit-font-smoothing:antialiased;
 }
-button,textarea,select { color:inherit; font:inherit }
+button,input,textarea,select { color:inherit; font:inherit }
 button,select { cursor:pointer; touch-action:manipulation }
 button { border:0; background:none }
 button:disabled { opacity:.65; cursor:wait }
@@ -106,6 +106,7 @@ progress {
 progress::-webkit-progress-bar { background:var(--soft) }
 progress::-webkit-progress-value { background:var(--acc); border-radius:var(--pill) }
 progress::-moz-progress-bar { background:var(--acc); border-radius:var(--pill) }
+#profile-link { margin-bottom:8px }
 #stages { border-top:1px solid var(--line); padding-top:10px; list-style:none }
 .sv-link {
   font-size:.935rem; text-align:left; width:100%; min-height:44px; padding:6px 8px;
@@ -119,11 +120,11 @@ progress::-moz-progress-bar { background:var(--acc); border-radius:var(--pill) }
 .sv-link[aria-current]>span:first-child { background:var(--acc); border-color:var(--acc); color:var(--paper) }
 .sv-link.is-done>span:first-child { color:var(--ok); background:var(--mint); border-color:var(--mint) }
 .sv-link.is-missing>span:first-child { color:var(--bad); background:var(--bad-bg); border-color:var(--bad) }
-.sv-link>.ic { visibility:hidden; margin-left:auto }
-.sv-link[aria-current]>.ic { visibility:visible }
+.sv-link>.ic,.sv-link>[data-icon=right] { visibility:hidden; margin-left:auto }
+.sv-link[aria-current]>.ic,.sv-link[aria-current]>[data-icon=right] { visibility:visible }
 
 #cards,#answers { display:grid; gap:var(--gap); min-width:0 }
-#answers,.sv-card { scroll-margin-top:var(--anchor) }
+#answers,.sv-card,.sv-details>div { scroll-margin-top:var(--anchor) }
 .sv-card { padding:var(--pad); min-width:0 }
 .sv-head { gap:14px; margin-bottom:18px; overflow-wrap:anywhere }
 .sv-tile {
@@ -136,15 +137,24 @@ progress::-moz-progress-bar { background:var(--acc); border-radius:var(--pill) }
 .sv-hint[aria-expanded=true] .ic:last-child { transform:rotate(180deg) }
 .sv-note { background:var(--soft); border-radius:var(--corner); padding:12px 16px; color:var(--tx2); margin-bottom:16px; font-size:.94rem }
 .sv-card label { display:block; font-size:1.1rem; line-height:1.5; font-weight:500; margin-bottom:14px; text-wrap:pretty }
-textarea {
-  display:block; min-height:112px; width:100%; resize:vertical; font-size:1rem; line-height:1.55;
+#profile .sv-head p { text-wrap:pretty; color:var(--tx3); font-size:.92rem; margin-top:4px }
+.sv-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px }
+.sv-details label { font:550 .97rem var(--title); margin-bottom:7px }
+input,textarea {
+  display:block; width:100%; font-size:1rem; line-height:1.55;
   padding:14px 16px; background:var(--box); border:1.5px solid var(--edge); border-radius:var(--corner);
   overflow-wrap:anywhere; scroll-margin-top:var(--anchor);
 }
-textarea::placeholder { opacity:1; color:var(--tx3) }
-textarea:focus { background:var(--paper); outline:3px solid var(--focus); outline-offset:0; border-color:var(--acc) }
-textarea[aria-invalid=true] { background:var(--bad-bg); border-color:var(--bad) }
+input { min-height:48px; padding:10px 14px; min-width:0 }
+textarea { min-height:112px; resize:vertical }
+input::placeholder,textarea::placeholder { opacity:1; color:var(--tx3) }
+input:focus,textarea:focus { background:var(--paper); outline:3px solid var(--focus); outline-offset:0; border-color:var(--acc) }
+input[aria-invalid=true],textarea[aria-invalid=true] { background:var(--bad-bg); border-color:var(--bad) }
 .sv-error { margin-top:9px; color:var(--bad); font-size:.94rem; font-weight:550 }
+@media (max-width:580px) {
+  .sv-details { grid-template-columns:minmax(0,1fr); gap:14px }
+  #profile .sv-head p { font-size:.86rem; line-height:1.35 }
+}
 .sv-end { padding:var(--pad); gap:16px; background:var(--yellow) }
 .sv-end>.sv-button { flex:none; margin-left:auto }
 .sv-end h2 { font-size:1.24rem; margin-bottom:3px }
@@ -161,6 +171,7 @@ dialog p { color:var(--tx2) }
 .sv-actions button { flex:1; padding-inline:6px }
 .sv-delete { background:var(--bad); color:var(--paper) }
 #notice:not(:empty) {
+  pointer-events:none;
   position:fixed; bottom:max(18px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); z-index:var(--layer);
   border-radius:var(--corner); padding:12px 18px; color:var(--paper); background:var(--ink); text-align:center; width:max-content; max-width:92%;
 }
